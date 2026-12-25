@@ -1,0 +1,89 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+import pytest
+from fakes import TOKEN, make_config
+
+from canvas_lms.errors import CanvasConfigError
+from canvas_lms.i18n import translate
+from canvas_lms.settings import load_settings
+
+
+@pytest.mark.parametrize(
+    ("patch", "key"),
+    [
+        ({"canvas_base_url": ""}, "error.config.base_url_required"),
+        ({"canvas_base_url": "ftp://canvas.example.edu"}, "error.config.base_url_invalid"),
+        ({"canvas_base_url": "https:///missing-host"}, "error.config.base_url_invalid"),
+        ({"canvas_base_url": "https://canvas.example.edu?x=1"}, "error.config.base_url_invalid"),
+        (
+            {"canvas_base_url": "https://user:pw@canvas.example.edu"},
+            "error.config.base_url_invalid",
+        ),
+        ({"canvas_access_token": "   "}, "error.config.token_required"),
+        ({"canvas_poll_interval_minutes": 0}, "error.config.poll_interval"),
+        ({"canvas_poll_interval_minutes": True}, "error.config.poll_interval"),
+        ({"canvas_remind_hours": []}, "error.config.remind_hours_empty"),
+        ({"canvas_remind_hours": [1, -1]}, "error.config.remind_hours_negative"),
+        ({"canvas_remind_hours": [6, 12]}, "error.config.remind_hours_order"),
+        ({"canvas_remind_hours": [3, 3]}, "error.config.remind_hours_order"),
+        ({"canvas_remind_hours": ["x"]}, "error.config.remind_hours_invalid"),
+        ({"canvas_remind_hours": 12}, "error.config.remind_hours_invalid"),
+        ({"canvas_remind_grace_days": -1}, "error.config.grace_days"),
+        ({"canvas_push_targets": 42}, "error.config.target_invalid"),
+    ],
+)
+def test_invalid_config_has_translatable_error(patch, key):
+    config = make_config(**patch)
+    with pytest.raises(CanvasConfigError) as raised:
+        load_settings(config)
+    assert raised.value.key == key
+    assert raised.value.localized("zh-CN") == translate("zh-CN", key)
+    assert raised.value.localized("en-US") == translate("en-US", key)
+    assert TOKEN not in raised.value.localized("zh-CN")
+
+
+def test_valid_config_normalizes_defaults_and_ui_strings():
+    settings = load_settings(
+        make_config(
+            canvas_base_url="https://canvas.example.edu/base/",
+            canvas_poll_interval_minutes="7",
+            canvas_remind_hours=["24", "12", "0"],
+            canvas_remind_grace_days="3",
+            canvas_push_targets=[
+                " a:FriendMessage:u ",
+                "a:FriendMessage:u",
+                "",
+                "b:FriendMessage:v",
+            ],
+            language="en-US",
+        )
+    )
+    assert settings.base_url == "https://canvas.example.edu/base"
+    assert settings.poll_interval_minutes == 7
+    assert settings.remind_hours == (24, 12, 0)
+    assert settings.remind_grace_days == 3
+    assert settings.push_targets == ("a:FriendMessage:u", "b:FriendMessage:v")
+    assert settings.language == "en-US"
+    assert settings.token == TOKEN
+    assert TOKEN not in repr(settings)
+
+
+def test_comma_string_reminder_hours_and_unsupported_language():
+    settings = load_settings(make_config(canvas_remind_hours="24, 12,6,3,0", language="fr-FR"))
+    assert settings.remind_hours == (24, 12, 6, 3, 0)
+    assert settings.language == "zh-CN"
+
+
+def test_invalid_timezone_falls_back_to_host_timezone(caplog):
+    settings = load_settings(make_config(tz="Not/A_Real_Zone"))
+    expected = datetime.now(UTC).astimezone().tzinfo
+    assert settings.timezone.utcoffset(datetime.now(UTC)) == expected.utcoffset(datetime.now(UTC))
+    assert "Invalid Canvas plugin timezone" in caplog.text
+
+
+def test_empty_timezone_uses_host_timezone():
+    settings = load_settings(make_config(tz=""))
+    expected = datetime.now(UTC).astimezone().tzinfo
+    assert settings.timezone.utcoffset(datetime.now(UTC)) == expected.utcoffset(datetime.now(UTC))

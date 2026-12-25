@@ -1,0 +1,43 @@
+{
+  "metadata": {
+    "display_name": "Canvas LMS Assistant",
+    "short_desc": "Query Canvas LMS and receive updates and deadline reminders",
+    "desc": "Query Canvas courses, assignments, announcements, and files in QQ Official private chats, with configurable update and deadline pushes."
+  },
+  "config": {
+    "canvas_base_url": {
+      "description": "Canvas base URL",
+      "hint": "For example https://canvas.example.edu. Enter the site root or the Canvas base path."
+    },
+    "canvas_access_token": {
+      "description": "Canvas Access Token",
+      "hint": "Generate it in Canvas account settings. AstrBot stores it in the plugin configuration, so do not share that file."
+    },
+    "canvas_push_targets": {
+      "description": "Push chats",
+      "hint": "Select QQ Official private chats in the session selector. Multiple chats are allowed, but only QQ Official private chats are accepted and the bot must be online. Send the bot a private message first so the chat appears in the selector."
+    },
+    "language": {
+      "description": "Bot reply language",
+      "hint": "Controls command replies, buttons, update pushes, and reminders. WebUI labels follow AstrBot's interface language.",
+      "labels": ["简体中文", "English"]
+    },
+    "tz": {
+      "description": "Display time zone",
+      "hint": "An IANA name such as Asia/Shanghai. If empty or invalid, the AstrBot host's local time zone is used."
+    },
+    "canvas_poll_interval_minutes": {
+      "description": "Automatic poll interval (minutes)",
+      "hint": "At least 1 minute. A change takes effect at the next scheduled wake-up at the latest."
+    },
+    "canvas_remind_hours": {
+      "description": "Deadline reminder hours",
+      "hint": "A strictly descending list of non-negative integers, for example 24,12,6,3,0. Each threshold is reminded once."
+    },
+    "canvas_remind_grace_days": {
+      "description": "Reminder catch-up window (days)",
+      "hint": "How many days after the deadline a missed reminder may still be sent. Use 0 to disable catch-up."
+    }
+  }
+}
+

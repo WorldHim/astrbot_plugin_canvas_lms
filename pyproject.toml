@@ -1,0 +1,23 @@
+[project]
+name = "astrbot-plugin-canvas-lms"
+version = "1.0.0"
+description = "Canvas LMS assistant for AstrBot QQ Official private chats"
+requires-python = ">=3.12"
+dependencies = [
+    "canvasapi>=3.6.0",
+    "tzdata>=2024.1",
+]
+
+[tool.pytest.ini_options]
+addopts = "-ra"
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# Network and plugin boundaries intentionally convert arbitrary third-party
+# failures into a safe response; broad catches are limited to those boundaries.
+ignore = ["BLE001", "TRY004"]

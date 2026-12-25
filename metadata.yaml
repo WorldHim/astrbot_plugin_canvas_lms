@@ -1,0 +1,8 @@
+name: astrbot_plugin_canvas_lms
+display_name: Canvas LMS 助手
+desc: 在 QQ 官方机器人私聊中查询 Canvas 课程、作业、公告和文件，并按配置推送更新与截止提醒。
+short_desc: 查询 Canvas LMS 并推送更新与截止提醒
+version: 1.0.0
+author: WorldHim (original plugin) and contributors
+repo: https://github.com/WorldHim/nonebot-plugin-canvas-lms
+astrbot_version: ">=4.30.0"

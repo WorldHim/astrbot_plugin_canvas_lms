@@ -1,0 +1,43 @@
+{
+  "metadata": {
+    "display_name": "Canvas LMS 助手",
+    "short_desc": "查询 Canvas LMS 并推送更新与截止提醒",
+    "desc": "在 QQ 官方机器人私聊中查询 Canvas 课程、作业、公告和文件，并按配置推送更新与截止提醒。"
+  },
+  "config": {
+    "canvas_base_url": {
+      "description": "Canvas 站点地址",
+      "hint": "例如 https://canvas.example.edu，只填写站点根地址或包含路径的 Canvas 访问地址。"
+    },
+    "canvas_access_token": {
+      "description": "Canvas Access Token",
+      "hint": "在 Canvas 的账户设置中生成。该值会保存在 AstrBot 的插件配置中，请勿分享配置文件。"
+    },
+    "canvas_push_targets": {
+      "description": "推送聊天",
+      "hint": "在会话选择器中选择 QQ 官方机器人的私聊。可多选；只接受 QQ 官方私聊，平台需保持在线。请先给机器人发送一条私聊，使其出现在列表中。"
+    },
+    "language": {
+      "description": "机器人回复语言",
+      "hint": "控制指令回复、按钮、更新推送和提醒的语言；WebUI 文案跟随 AstrBot 界面语言。",
+      "labels": ["简体中文", "English"]
+    },
+    "tz": {
+      "description": "显示时区",
+      "hint": "IANA 时区名称，例如 Asia/Shanghai。留空或无效时使用运行 AstrBot 的主机本地时区。"
+    },
+    "canvas_poll_interval_minutes": {
+      "description": "自动轮询间隔（分钟）",
+      "hint": "至少为 1 分钟。修改后最多在下一次唤醒时生效。"
+    },
+    "canvas_remind_hours": {
+      "description": "截止提醒提前小时数",
+      "hint": "必须严格递减且不能为负数，例如 24,12,6,3,0。到达每个阶段时提醒一次。"
+    },
+    "canvas_remind_grace_days": {
+      "description": "截止后补发提醒天数",
+      "hint": "作业截止后仍允许补发错过提醒的天数；0 表示不补发。"
+    }
+  }
+}
+
