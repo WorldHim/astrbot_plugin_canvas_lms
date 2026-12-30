@@ -344,3 +344,73 @@ async def test_inline_images_keeps_cached_duplicates_after_twenty_unique_images(
     assert calls == [failed_id, *range(1, 21)]
     assert result.count("data:image/png;base64,") == 21
     assert "files/21" not in result and "files/99" not in result
+
+
+@pytest.mark.anyio
+async def test_inline_images_are_bounded_concurrent_and_respect_byte_budget(monkeypatch):
+    active = {"now": 0, "max": 0}
+    calls: list[int] = []
+
+    async def fetch(file_id: int, limit: int):
+        calls.append(file_id)
+        active["now"] += 1
+        active["max"] = max(active["max"], active["now"])
+        try:
+            await asyncio.sleep(0.005)
+            return b"\x89PNG\r\n\x1a\nfake"
+        finally:
+            active["now"] -= 1
+
+    tags = "".join(
+        f'<img src="/courses/1/files/{file_id}/preview">' for file_id in range(1, 26)
+    )
+    result = await inline_canvas_images(
+        tags,
+        canvas_base_url="https://canvas.example.edu/",
+        base_url="https://canvas.example.edu/courses/1",
+        fetch_file=fetch,
+    )
+    assert active["max"] == 4 and active["now"] == 0
+    assert calls == list(range(1, 21))
+    assert result.count("data:image/png;base64,") == 20
+    assert all(f"files/{file_id}" not in result for file_id in range(21, 26))
+
+    monkeypatch.setattr("canvas_lms.renderers.body.MAX_TOTAL_INLINE_BYTES", 10)
+    monkeypatch.setattr("canvas_lms.renderers.body.MAX_SOURCE_BYTES", 6)
+    byte_calls: list[int] = []
+
+    async def fetch_bytes(file_id: int, limit: int):
+        byte_calls.append(file_id)
+        return b"1234"
+
+    byte_tags = "".join(
+        f'<img src="/courses/1/files/{file_id}/preview">' for file_id in range(1, 5)
+    )
+    capped = await inline_canvas_images(
+        byte_tags,
+        canvas_base_url="https://canvas.example.edu/",
+        base_url="https://canvas.example.edu/courses/1",
+        fetch_file=fetch_bytes,
+    )
+    assert len(byte_calls) == 4
+    assert capped.count("data:image/png;base64,") == 2
+
+
+@pytest.mark.anyio
+async def test_inline_images_total_timeout_drops_unfinished_images():
+    async def slow(file_id: int, limit: int):
+        await asyncio.sleep(0.05)
+        return b"\x89PNG\r\n\x1a\nfake"
+
+    tags = "".join(
+        f'<img src="/courses/1/files/{file_id}/preview">' for file_id in range(1, 5)
+    )
+    result = await inline_canvas_images(
+        tags,
+        canvas_base_url="https://canvas.example.edu/",
+        base_url="https://canvas.example.edu/courses/1",
+        fetch_file=slow,
+        time_budget=0.005,
+    )
+    assert "data:image" not in result
+    await asyncio.sleep(0.06)
