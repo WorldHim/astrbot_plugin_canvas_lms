@@ -7,6 +7,7 @@ message uploads stay inside AstrBot's QQ Official adapter.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -35,6 +36,7 @@ QQ_MAX_BUTTON_ROWS = 5
 QQ_MAX_BUTTONS_PER_ROW = 5
 QQ_MAX_LABEL_CHARS = 10
 QQ_OFFICIAL_PLATFORMS = {"qq_official", "qq_official_webhook"}
+BODY_RENDER_TIMEOUT = 30.0
 
 
 def split_text(text: str, limit: int = MAX_TEXT_CHARS) -> list[str]:
@@ -195,13 +197,24 @@ class AstrBotBodyRenderer:
                 base_url=body.base_url or settings.base_url + "/",
                 fetch_file=fetch,
             )
-            rendered = await self._html_render(
-                RENDER_TEMPLATE,
-                {"canvas_html": document},
-                return_url=True,
-                options={"full_page": True},
-                umo=umo,
+            render_task = asyncio.create_task(
+                self._html_render(
+                    RENDER_TEMPLATE,
+                    {"canvas_html": document},
+                    return_url=True,
+                    options={"full_page": True},
+                    umo=umo,
+                ),
+                name="canvas-body-render",
             )
+            try:
+                rendered = await asyncio.wait_for(
+                    render_task,
+                    timeout=BODY_RENDER_TIMEOUT,
+                )
+            except TimeoutError:
+                render_task.cancel()
+                raise
         except Exception as error:
             self._logger.warning("Canvas body render failed: %s", error)
             return None

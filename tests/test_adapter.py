@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
 from pathlib import Path
@@ -365,6 +366,20 @@ async def test_body_renderer_returns_none_when_backend_fails_or_is_empty(caplog)
 
     renderer = AstrBotBodyRenderer(empty, FakeAPI(), logging.getLogger("test.adapter"))
     assert await renderer.render(body, make_settings()) is None
+
+
+@pytest.mark.anyio
+async def test_body_renderer_times_out_and_falls_back(caplog, monkeypatch):
+    async def stuck(*args, **kwargs):
+        await asyncio.sleep(0.2)
+        return "https://render.example/late.png"
+
+    renderer = AstrBotBodyRenderer(stuck, FakeAPI(), logging.getLogger("test.adapter"))
+    body = BodyContent(html="<p>Hello</p>", base_url="https://canvas.example.edu/x")
+    monkeypatch.setattr("canvas_lms.astrbot_adapter.BODY_RENDER_TIMEOUT", 0.01)
+    with caplog.at_level(logging.WARNING):
+        assert await renderer.render(body, make_settings(), "u") is None
+    assert "Canvas body render failed" in caplog.text
 
 
 def test_actual_qq_official_keyboard_converter_accepts_generated_rows():
