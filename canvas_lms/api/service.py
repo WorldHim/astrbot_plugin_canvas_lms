@@ -360,12 +360,11 @@ class CanvasAPI:
         *,
         course: Any | None = None,
     ) -> list[FileInfo]:
-        if course is None:
-            course = await self._call(settings, lambda canvas: canvas.get_course(course_id))
-        topic = await self._call(
-            settings,
-            lambda _canvas: course.get_discussion_topic(topic_id),
+        topic = await self.get_announcement(
+            settings, course_id, topic_id, course=course
         )
+        if topic is None:
+            return []
         return extract_announcement_files(topic)
 
     def _stream_file_bytes(

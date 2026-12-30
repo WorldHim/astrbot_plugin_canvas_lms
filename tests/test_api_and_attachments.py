@@ -43,6 +43,13 @@ class FakeCourse:
         return [{"id": 2, "is_announcement": True}]
 
     def get_discussion_topic(self, topic_id):
+        if topic_id == 5:
+            return SimpleNamespace(
+                id=topic_id,
+                is_announcement=False,
+                attachments=[{"id": 77, "display_name": "private.pdf"}],
+                message='<a href="/files/77">private link</a>',
+            )
         return SimpleNamespace(id=topic_id, is_announcement=topic_id != 5, attachments=[])
 
     def get_folders(self):
@@ -173,6 +180,7 @@ async def test_api_calls_use_expected_canvas_arguments():
     await api.get_assignment_files(settings, 9, 12, course=course)
     await api.get_announcement_files(settings, 9, 2, course=course)
     assert client.calls == []
+    assert await api.get_announcement_files(settings, 9, 5, course=course) == []
 
 
 @pytest.mark.anyio
