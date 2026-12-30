@@ -363,8 +363,6 @@ async def inline_canvas_images(
             return None
         if _SAFE_DATA_IMAGE.fullmatch(src):
             return src
-        if inline_count >= MAX_INLINE_IMAGES:
-            return None
         absolute = urljoin(base_url, src)
         if _origin(absolute) != canvas_origin:
             return None
@@ -375,6 +373,8 @@ async def inline_canvas_images(
         file_id = int(match.group(1))
         if file_id in cache:
             return cache[file_id]
+        if inline_count >= MAX_INLINE_IMAGES:
+            return None
         remaining = MAX_TOTAL_INLINE_BYTES - total_bytes
         if remaining <= 0:
             cache[file_id] = None

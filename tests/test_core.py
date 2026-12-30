@@ -313,3 +313,34 @@ async def test_inline_images_same_origin_only_and_deduplicated():
         fetch_file=fetch,
     )
     assert "svg+xml" not in unsafe_data
+
+
+@pytest.mark.anyio
+async def test_inline_images_keeps_cached_duplicates_after_twenty_unique_images():
+    calls: list[int] = []
+    failed_id = 99
+
+    async def fetch(file_id: int, limit: int):
+        calls.append(file_id)
+        if file_id == failed_id:
+            return None
+        return b"\x89PNG\r\n\x1a\nfake"
+
+    tags = [f'<img src="/courses/1/files/{failed_id}/preview">']
+    tags.extend(f'<img src="/courses/1/files/{file_id}/preview">' for file_id in range(1, 21))
+    tags.extend(
+        [
+            '<img src="/courses/1/files/7/preview">',
+            f'<img src="/courses/1/files/{failed_id}/preview">',
+            '<img src="/courses/1/files/21/preview">',
+        ]
+    )
+    result = await inline_canvas_images(
+        "".join(tags),
+        canvas_base_url="https://canvas.example.edu/",
+        base_url="https://canvas.example.edu/courses/1/assignments/1",
+        fetch_file=fetch,
+    )
+    assert calls == [failed_id, *range(1, 21)]
+    assert result.count("data:image/png;base64,") == 21
+    assert "files/21" not in result and "files/99" not in result
