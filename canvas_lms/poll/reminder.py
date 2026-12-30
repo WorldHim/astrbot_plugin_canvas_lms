@@ -53,8 +53,12 @@ def collect_reminders(
 ) -> list[tuple[str, str, int]]:
     now = now or datetime.now(UTC)
     reminders: list[tuple[str, str, int]] = []
-    for course_id, assignments in current.assignments.items():
-        for assignment_id, assignment in assignments.items():
+    for course_id, assignments in sorted(
+        current.assignments.items(), key=lambda pair: str(pair[0])
+    ):
+        for assignment_id, assignment in sorted(
+            assignments.items(), key=lambda pair: str(pair[0])
+        ):
             stage = _get_reminder_stage(assignment, hours, grace_days, now)
             if stage is not None:
                 reminders.append((course_id, assignment_id, stage))

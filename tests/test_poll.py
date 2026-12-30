@@ -116,6 +116,50 @@ def test_diff_created_removed_and_orphans():
     assert len(created) == 1 and created[0].is_created and created[0].item_id == "10"
 
 
+def test_diff_and_reminders_are_independent_of_mapping_insertion_order():
+    courses_a = {
+        "2": {**course_record(), "id": 2, "name": "Data"},
+        "1": course_record(),
+    }
+    courses_b = {
+        "1": course_record(),
+        "2": {**course_record(), "id": 2, "name": "Data"},
+    }
+    assign_a = {
+        "2": {
+            "20": assignment_record(name="B"),
+            "10": assignment_record(name="A"),
+        },
+        "1": {"30": assignment_record(name="C")},
+    }
+    assign_b = {
+        "1": {"30": assignment_record(name="C")},
+        "2": {
+            "10": assignment_record(name="A"),
+            "20": assignment_record(name="B"),
+        },
+    }
+    current_a = full_record(assignments=assign_a, courses=courses_a)
+    current_b = full_record(assignments=assign_b, courses=courses_b)
+    empty = {"courses": {}, "assignments": {}, "announcements": {}}
+    events_a = diff(empty, current_a)
+    events_b = diff(empty, current_b)
+    assert [(e.type, e.course_id, e.item_id) for e in events_a] == [
+        ("course", "1", None),
+        ("course", "2", None),
+        ("assignment", "1", "30"),
+        ("assignment", "2", "10"),
+        ("assignment", "2", "20"),
+    ]
+    assert [(e.type, e.course_id, e.item_id) for e in events_b] == [
+        (e.type, e.course_id, e.item_id) for e in events_a
+    ]
+    hours = [24, 12, 6, 3, 0]
+    rem_a = collect_reminders(current_a, hours, 1, NOW)
+    rem_b = collect_reminders(current_b, hours, 1, NOW)
+    assert rem_a == rem_b == [("1", "30", 2), ("2", "10", 2), ("2", "20", 2)]
+
+
 @pytest.mark.parametrize(
     ("remaining", "flags", "expected"),
     [

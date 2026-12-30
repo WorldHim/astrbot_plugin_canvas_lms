@@ -45,14 +45,14 @@ def _diff_items(
         last = {}
     if not isinstance(current, dict):
         current = {}
-    for course_id in set(current) | set(last):
+    for course_id in sorted(set(current) | set(last), key=str):
         previous_items = last.get(course_id, {})
         current_items = current.get(course_id, {})
         if not isinstance(previous_items, dict):
             previous_items = {}
         if not isinstance(current_items, dict):
             current_items = {}
-        for item_id in set(previous_items) | set(current_items):
+        for item_id in sorted(set(previous_items) | set(current_items), key=str):
             previous = previous_items.get(item_id)
             item = current_items.get(item_id)
             if _compare(previous, ignore) != _compare(item, ignore):
@@ -72,7 +72,7 @@ def diff(last: dict[str, Any], current: FullRecord) -> list[Event]:
     last_courses = last.get("courses", {})
     if not isinstance(last_courses, dict):
         last_courses = {}
-    for course_id in set(last_courses) | set(current.courses):
+    for course_id in sorted(set(last_courses) | set(current.courses), key=str):
         previous = last_courses.get(course_id)
         course = current.courses.get(course_id)
         if previous != course:
