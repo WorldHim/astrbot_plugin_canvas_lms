@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import time
 from types import SimpleNamespace
 
@@ -8,6 +9,7 @@ from canvasapi.exceptions import CanvasException, Forbidden, InvalidAccessToken
 from fakes import TOKEN, FakeAPI, make_settings
 
 from canvas_lms.api.service import (
+    MAX_INFLIGHT_WORKERS,
     AssignmentBucket,
     CanvasAPI,
     CanvasClients,
@@ -52,6 +54,23 @@ class FakeCourse:
         ]
 
 
+class FakeStreamResponse:
+    def __init__(self, chunks, status_code=200, headers=None) -> None:
+        self.chunks = list(chunks)
+        self.status_code = status_code
+        self.headers = headers or {}
+        self.read_chunks = 0
+        self.closed = False
+
+    def iter_content(self, chunk_size):
+        for chunk in self.chunks:
+            self.read_chunks += 1
+            yield chunk
+
+    def close(self):
+        self.closed = True
+
+
 class FakeClient:
     def __init__(self) -> None:
         self.course = FakeCourse()
@@ -61,6 +80,11 @@ class FakeClient:
         )
         self.fail: Exception | None = None
         self.course_file = self.file
+        self.file_url = "https://canvas.example.edu/files/10/download"
+        self.stream_response = FakeStreamResponse([b"abc"])
+        self.stream_calls: list[tuple[str, dict]] = []
+        self.stream_error: Exception | None = None
+        self.stream_delay = 0.0
 
     def _check(self) -> None:
         if self.fail is not None:
@@ -89,8 +113,16 @@ class FakeClient:
         return SimpleNamespace(
             size=self.file.size,
             display_name="a.txt",
-            get_contents=lambda binary=True: self.file.get_contents(binary=binary),
+            url=self.file_url,
         )
+
+    def stream_get(self, url, **kwargs):
+        self.stream_calls.append((url, kwargs))
+        if self.stream_error is not None:
+            raise self.stream_error
+        if self.stream_delay:
+            time.sleep(self.stream_delay)
+        return self.stream_response
 
 
 class FakeClients:
@@ -147,22 +179,83 @@ async def test_api_calls_use_expected_canvas_arguments():
 async def test_download_size_and_bytes_guards():
     settings = make_settings()
     client = FakeClient()
-    api = CanvasAPI(FakeClients(client))
+    api = CanvasAPI(FakeClients(client), stream_get=client.stream_get)
     file_obj, payload = await api.download_file_bytes(settings, 10)
     assert payload == b"abc" and file_obj.display_name == "a.txt"
+    assert client.stream_calls[-1][0] == client.file_url
+    assert client.stream_calls[-1][1]["headers"]["Authorization"] == f"Bearer {TOKEN}"
+    assert client.stream_calls[-1][1]["stream"] is True
+
+    before = len(client.stream_calls)
     client.file.size = 999
     _file, payload = await api.download_file_bytes(settings, 10, max_bytes=5)
     assert payload is None
+    assert len(client.stream_calls) == before
+
     client.file.size = 1
-    client.file.get_contents = lambda binary=True: "snow"
+    client.stream_response = FakeStreamResponse(["snow"])
     _file, payload = await api.download_file_bytes(settings, 10)
     assert payload == b"snow"
-    client.file.get_contents = lambda binary=True: bytearray(b"123456")
+
+    response = FakeStreamResponse([b"123", b"456", b"789"])
+    client.stream_response = response
     _file, payload = await api.download_file_bytes(settings, 10, max_bytes=5)
     assert payload is None
-    client.file.get_contents = lambda binary=True: object()
+    assert response.closed is True and response.read_chunks == 2
+
+    response = FakeStreamResponse([b"full"], headers={"Content-Length": "999"})
+    client.stream_response = response
+    _file, payload = await api.download_file_bytes(settings, 10, max_bytes=5)
+    assert payload is None and response.read_chunks == 0 and response.closed is True
+
+    response = FakeStreamResponse([object()])
+    client.stream_response = response
+    client.file.size = 1
     _file, payload = await api.download_file_bytes(settings, 10)
     assert payload is None
+    assert response.closed is True
+
+    client.file_url = "https://files.other.example/f/10"
+    client.stream_response = FakeStreamResponse([b"x"])
+    _file, payload = await api.download_file_bytes(settings, 10)
+    assert payload == b"x"
+    assert "Authorization" not in client.stream_calls[-1][1]["headers"]
+
+
+@pytest.mark.anyio
+async def test_download_timeout_and_worker_gate_are_bounded():
+    settings = make_settings()
+    client = FakeClient()
+    client.stream_delay = 0.05
+    api = CanvasAPI(FakeClients(client), stream_get=client.stream_get, download_timeouts=0.005)
+    with pytest.raises(CanvasTimeoutError):
+        await api.download_file_bytes(settings, 10)
+    await asyncio.sleep(0.08)
+
+    active = {"now": 0, "max": 0}
+
+    def slow():
+        active["now"] += 1
+        active["max"] = max(active["max"], active["now"])
+        try:
+            time.sleep(0.3)
+            return SimpleNamespace(id=8, name="Alice")
+        finally:
+            active["now"] -= 1
+
+    client.get_current_user = slow
+    worker_api = CanvasAPI(FakeClients(client))
+    for _ in range(MAX_INFLIGHT_WORKERS):
+        with pytest.raises(CanvasTimeoutError):
+            await worker_api._call(settings, lambda _canvas: slow(), timeout=0.001)
+    assert worker_api._active_workers == MAX_INFLIGHT_WORKERS
+    with pytest.raises(CanvasTimeoutError):
+        await worker_api.get_current_user(settings)
+    assert active["max"] == MAX_INFLIGHT_WORKERS
+    await asyncio.sleep(0.35)
+    assert active["now"] == 0
+    client.get_current_user = lambda: SimpleNamespace(id=8, name="Recovered")
+    assert (await worker_api.get_current_user(settings)).name == "Recovered"
 
 
 @pytest.mark.anyio

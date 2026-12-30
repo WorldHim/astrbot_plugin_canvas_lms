@@ -10,12 +10,16 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import html
+import logging
 import re
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any, TypeVar
+from urllib.parse import urlsplit
 
+import requests
 from canvasapi import Canvas
 from canvasapi.assignment import Assignment
 from canvasapi.discussion_topic import DiscussionTopic
@@ -37,9 +41,12 @@ from ..settings import Settings
 
 T = TypeVar("T")
 
+logger = logging.getLogger(__name__)
+
 REQUEST_TIMEOUT = 15.0
-DOWNLOAD_TIMEOUT = 60.0
+DOWNLOD_TIMEOUT = 30.0
 MAX_DIRECT_FILE_SIZE = 50 * 1024 * 1024
+MAX_INFLIGHT_WORKERS = 6
 
 _HTML_FILE_REGEX = re.compile(r'href="([^"]*?/files/(\d+)[^"]*)"[^>]*>(.*?)</a>', re.DOTALL)
 
@@ -142,11 +149,64 @@ class CanvasClients:
         return client
 
 
+def _origin(url: str) -> tuple[str, str, int | None] | None:
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return None
+    if port is None:
+        port = {"http": 80, "https": 443}.get(parts.scheme.lower())
+    return (parts.scheme.lower(), (parts.hostname or "").lower(), port)
+
+
+def _response_header(response: Any, name: str) -> str | None:
+    headers = getattr(response, "headers", None)
+    if headers is None:
+        return None
+    try:
+        items = headers.items()
+    except AttributeError:
+        return None
+    for key, value in items:
+        if str(key).lower() == name.lower():
+            return str(value)
+    return None
+
+
+def _default_stream_get(
+    url: str, *, headers: dict[str, str], stream: bool = True, timeout: float = DOWNLOD_TIMEOUT
+) -> Any:
+    return requests.get(url, headers=headers, stream=stream, timeout=timeout)
+
+
 class CanvasAPI:
     """All Canvas reads needed by commands and polling."""
 
-    def __init__(self, clients: CanvasClients | None = None) -> None:
+    def __init__(
+        self,
+        clients: CanvasClients | None = None,
+        *,
+        stream_get: Callable[..., Any] | None = None,
+        download_timeouts: float = DOWNLOD_TIMEOUT,
+    ) -> None:
         self.clients = clients or CanvasClients()
+        self._stream_get = stream_get or _default_stream_get
+        self._download_timeouts = download_timeouts
+        self._worker_lock = threading.Lock()
+        self._active_workers = 0
+
+    def _take_worker(self) -> bool:
+        with self._worker_lock:
+            if self._active_workers >= MAX_INFLIGHT_WORKERS:
+                return False
+            self._active_workers += 1
+            return True
+
+    def _release_worker(self) -> None:
+        with self._worker_lock:
+            if self._active_workers > 0:
+                self._active_workers -= 1
 
     async def _call(
         self,
@@ -155,13 +215,24 @@ class CanvasAPI:
         timeout: float = REQUEST_TIMEOUT,
     ) -> T:
         canvas = self.clients.get(settings)
+        if not self._take_worker():
+            raise CanvasTimeoutError()
+
+        def run() -> T:
+            try:
+                return operation(canvas)
+            finally:
+                self._release_worker()
+
         try:
             return await asyncio.wait_for(
-                asyncio.to_thread(operation, canvas),
+                asyncio.to_thread(run),
                 timeout=timeout,
             )
         except TimeoutError:
             raise CanvasTimeoutError() from None
+        except CanvasTimeoutError:
+            raise
         except (InvalidAccessToken, Unauthorized):
             raise CanvasAuthError("error.canvas.auth_invalid") from None
         except Forbidden:
@@ -297,6 +368,47 @@ class CanvasAPI:
         )
         return extract_announcement_files(topic)
 
+    def _stream_file_bytes(
+        self, settings: Settings, url: str, max_bytes: int, timeout: float
+    ) -> bytes | None:
+        headers = {"User-Agent": "astrbot-canvas-lms"}
+        if _origin(url) is not None and _origin(url) == _origin(settings.base_url):
+            headers["Authorization"] = f"Bearer {settings.token}"
+        response = self._stream_get(
+            url, headers=headers, stream=True, timeout=timeout
+        )
+        try:
+            status = getattr(response, "status_code", 200)
+            if status in (401, 403):
+                raise CanvasAuthError("error.canvas.auth_invalid")
+            if not isinstance(status, int) or status < 200 or status >= 300:
+                raise CanvasNetworkError()
+            content_length = _response_header(response, "Content-Length")
+            if content_length is not None:
+                try:
+                    if int(content_length) > max_bytes:
+                        return None
+                except ValueError:
+                    pass
+            chunks: list[bytes] = []
+            total = 0
+            for chunk in response.iter_content(64 * 1024):
+                if isinstance(chunk, str):
+                    chunk = chunk.encode("utf-8")
+                if not isinstance(chunk, (bytes, bytearray)):
+                    return None
+                raw = bytes(chunk)
+                chunks.append(raw)
+                total += len(raw)
+                if total > max_bytes:
+                    return None
+            return b"".join(chunks)
+        finally:
+            try:
+                response.close()
+            except Exception:
+                logger.debug("Could not close Canvas download response")
+
     async def download_file_bytes(
         self,
         settings: Settings,
@@ -307,16 +419,35 @@ class CanvasAPI:
         size = getattr(file_obj, "size", None)
         if isinstance(size, int) and size > max_bytes:
             return file_obj, None
-        data = await self._call(
-            settings,
-            lambda _canvas: file_obj.get_contents(binary=True),
-            timeout=DOWNLOAD_TIMEOUT,
-        )
-        if isinstance(data, str):
-            data = data.encode("utf-8")
-        if not isinstance(data, (bytes, bytearray)):
+        url = str(getattr(file_obj, "url", "") or "").strip()
+        if not url:
             return file_obj, None
-        payload = bytes(data)
+        if not self._take_worker():
+            raise CanvasTimeoutError()
+
+        def run() -> bytes | None:
+            try:
+                return self._stream_file_bytes(
+                    settings, url, max_bytes, self._download_timeouts
+                )
+            finally:
+                self._release_worker()
+
+        try:
+            payload = await asyncio.wait_for(
+                asyncio.to_thread(run),
+                timeout=self._download_timeouts,
+            )
+        except CanvasError:
+            raise
+        except TimeoutError:
+            raise CanvasTimeoutError() from None
+        except OSError:
+            raise CanvasNetworkError() from None
+        except Exception:
+            raise CanvasNetworkError() from None
+        if not isinstance(payload, (bytes, bytearray)):
+            return file_obj, None
         if len(payload) > max_bytes:
             return file_obj, None
-        return file_obj, payload
+        return file_obj, bytes(payload)
