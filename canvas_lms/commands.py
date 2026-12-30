@@ -39,6 +39,7 @@ from .renderers.file import render_file_tree
 from .settings import Settings
 
 MAX_LIST_BUTTONS = 20
+MAX_LIST_ITEMS = 20
 _INT_TEXT = "0123456789"
 _NAV_SUBCOMMANDS = {
     "user",
@@ -229,6 +230,15 @@ def _button(label_key: str, argv: Sequence[str], language: str) -> ButtonSpec:
         label=translate(language, label_key),
         action="nav",
         data={"argv": list(argv)},
+    )
+
+
+def _truncated_note(language: str, total: int, shown: int) -> str:
+    return translate(
+        language,
+        "list.truncated",
+        remaining=max(total - shown, 0),
+        total=total,
     )
 
 
@@ -429,7 +439,8 @@ class CanvasCommandService:
             return Response(translate(language, "courses.empty"))
         lines = [translate(language, "courses.title"), ""]
         buttons: list[ButtonSpec] = []
-        for index, course in enumerate(courses, 1):
+        visible = courses[:MAX_LIST_ITEMS]
+        for index, course in enumerate(visible, 1):
             lines.append(render_course_list_item(course, index, language))
             if index <= MAX_LIST_BUTTONS:
                 buttons.append(
@@ -439,6 +450,8 @@ class CanvasCommandService:
                         data={"argv": ["course", str(course.id)]},
                     )
                 )
+        if len(courses) > len(visible):
+            lines.extend(["", _truncated_note(language, len(courses), len(visible))])
         rows: list[tuple[ButtonSpec, ...]] = [
             tuple(buttons[start : start + 5]) for start in range(0, len(buttons), 5)
         ]
@@ -476,7 +489,8 @@ class CanvasCommandService:
             return Response(translate(language, "assignments.empty"))
         lines = [translate(language, "assignments.title"), ""]
         buttons: list[ButtonSpec] = []
-        for index, assignment in enumerate(assignments, 1):
+        visible = assignments[:MAX_LIST_ITEMS]
+        for index, assignment in enumerate(visible, 1):
             lines.append(
                 render_assignment_list_item(assignment, index, settings.timezone, language)
             )
@@ -494,6 +508,8 @@ class CanvasCommandService:
                         },
                     )
                 )
+        if len(assignments) > len(visible):
+            lines.extend(["", _truncated_note(language, len(assignments), len(visible))])
         rows: list[tuple[ButtonSpec, ...]] = [
             tuple(buttons[start : start + 5]) for start in range(0, len(buttons), 5)
         ]
@@ -563,7 +579,8 @@ class CanvasCommandService:
             return Response(translate(language, "announcements.empty"))
         lines = [translate(language, "announcements.title"), ""]
         buttons: list[ButtonSpec] = []
-        for index, announcement in enumerate(announcements, 1):
+        visible = announcements[:MAX_LIST_ITEMS]
+        for index, announcement in enumerate(visible, 1):
             lines.append(render_announcement_list_item(announcement, index, language))
             if index <= MAX_LIST_BUTTONS:
                 buttons.append(
@@ -579,6 +596,8 @@ class CanvasCommandService:
                         },
                     )
                 )
+        if len(announcements) > len(visible):
+            lines.extend(["", _truncated_note(language, len(announcements), len(visible))])
         rows: list[tuple[ButtonSpec, ...]] = [
             tuple(buttons[start : start + 5]) for start in range(0, len(buttons), 5)
         ]
@@ -655,7 +674,8 @@ class CanvasCommandService:
             return Response(translate(language, "todo.empty"))
         lines = [translate(language, "todo.title"), ""]
         buttons: list[ButtonSpec] = []
-        for index, (assignment, _item) in enumerate(assignments, 1):
+        visible = assignments[:MAX_LIST_ITEMS]
+        for index, (assignment, _item) in enumerate(visible, 1):
             lines.append(
                 render_assignment_list_item(assignment, index, settings.timezone, language)
             )
@@ -674,6 +694,8 @@ class CanvasCommandService:
                         },
                     )
                 )
+        if len(assignments) > len(visible):
+            lines.extend(["", _truncated_note(language, len(assignments), len(visible))])
         rows: list[tuple[ButtonSpec, ...]] = [
             tuple(buttons[start : start + 5]) for start in range(0, len(buttons), 5)
         ]

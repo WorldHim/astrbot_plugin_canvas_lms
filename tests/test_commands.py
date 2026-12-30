@@ -237,7 +237,9 @@ async def test_courses_list_cap_and_detail_keyboard(harness):
     service, api, _poller, _box = harness
     api.courses = [make_course(id=i, name=f"Course {i}", course_code=f"C{i}") for i in range(1, 24)]
     listed = await service.run(["courses"])
-    assert "Course 1" in listed.text and "Course 23" in listed.text
+    assert "Course 1" in listed.text and "Course 20" in listed.text
+    assert "Course 21" not in listed.text and "Course 23" not in listed.text
+    assert translate("en-US", "list.truncated", remaining=3, total=23) in listed.text
     assert listed.action_rows[-1][0].data["argv"] == ["user"]
     detail_buttons = [spec for row in listed.action_rows[:-1] for spec in row]
     assert len(detail_buttons) == 20
@@ -264,7 +266,9 @@ async def test_assignment_list_buckets_detail_body_and_buttons(harness):
     service, api, _poller, _box = harness
     api.assignments = [make_assignment(id=i, name=f"Task {i}") for i in range(1, 24)]
     listed = await service.run(["assignments", "101", "--bucket=future"])
-    assert "Task 1" in listed.text and "Task 23" in listed.text
+    assert "Task 1" in listed.text and "Task 20" in listed.text
+    assert "Task 21" not in listed.text and "Task 23" not in listed.text
+    assert translate("en-US", "list.truncated", remaining=3, total=23) in listed.text
     assert api.last_bucket.value == "future"
     buttons = [spec for row in listed.action_rows[:-1] for spec in row]
     assert len(buttons) == 20 and buttons[0].data["argv"] == ["assignment", "101", "1"]
@@ -299,7 +303,9 @@ async def test_announcement_list_detail_not_found_and_body(harness):
     service, api, _poller, _box = harness
     api.announcements = [make_announcement(id=i, title=f"News {i}") for i in range(1, 23)]
     listed = await service.run(["announcements", "101"])
-    assert "News 1" in listed.text and "News 22" in listed.text and "🔔" in listed.text
+    assert "News 1" in listed.text and "News 20" in listed.text and "🔔" in listed.text
+    assert "News 21" not in listed.text and "News 22" not in listed.text
+    assert translate("en-US", "list.truncated", remaining=2, total=22) in listed.text
     buttons = [spec for row in listed.action_rows[:-1] for spec in row]
     assert len(buttons) == 20 and buttons[-1].data["argv"] == ["announcement", "101", "20"]
     assert listed.action_rows[-1][0].data["argv"] == ["course", "101"]
@@ -349,6 +355,28 @@ async def test_todo_skips_malformed_entries_and_keys_buttons(harness):
     buttons = [spec for row in todo.action_rows[:-1] for spec in row]
     assert len(buttons) == 1 and buttons[0].data["argv"] == ["assignment", "101", "11"]
     assert todo.action_rows[-1][0].data["argv"] == ["user"]
+
+    api.todo = [
+        SimpleNamespace(
+            assignment={
+                "id": 100 + index,
+                "course_id": 101,
+                "name": f"Todo {index}",
+                "due_at": "2026-12-26T00:00:00Z",
+                "html_url": f"https://x/{100 + index}",
+                "submission": {"workflow_state": "unsubmitted"},
+            },
+            type="submitting",
+        )
+        for index in range(1, 26)
+    ]
+    long_todo = await service.run(["todo"])
+    assert "Todo 1" in long_todo.text and "Todo 20" in long_todo.text
+    assert "Todo 21" not in long_todo.text and "Todo 25" not in long_todo.text
+    assert translate("en-US", "list.truncated", remaining=5, total=25) in long_todo.text
+    long_buttons = [spec for row in long_todo.action_rows[:-1] for spec in row]
+    assert len(long_buttons) == 20
+    assert long_buttons[-1].data["argv"] == ["assignment", "101", "120"]
     api.todo = []
     empty = await service.run(["todo"])
     assert empty.action_rows == () and "nothing" in empty.text.lower()

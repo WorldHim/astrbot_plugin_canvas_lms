@@ -37,6 +37,7 @@ QQ_MAX_BUTTONS_PER_ROW = 5
 QQ_MAX_LABEL_CHARS = 10
 QQ_OFFICIAL_PLATFORMS = {"qq_official", "qq_official_webhook"}
 BODY_RENDER_TIMEOUT = 30.0
+SEND_ITERVAL_SECONDS = 0.5
 
 
 def split_text(text: str, limit: int = MAX_TEXT_CHARS) -> list[str]:
@@ -244,8 +245,13 @@ class AstrBotMessenger:
         self._language_provider = language_provider
         self._body_renderer = body_renderer
         self._logger = logger
+        self._sleep = asyncio.sleep
+        self._wait_before_send = False
 
     async def _send_chain(self, umo: str, chain: MessageChain) -> bool:
+        if self._wait_before_send:
+            await self._sleep(SEND_ITERVAL_SECONDS)
+        self._wait_before_send = True
         try:
             sent = await self.context.send_message(umo, chain)
         except Exception as error:
@@ -268,7 +274,11 @@ class AstrBotMessenger:
             return type(error).__name__
         return message.replace(token, "***") if token else type(error).__name__
 
-    async def send_response(self, umo: str, response: Response) -> bool:
+    async def send_response(
+        self, umo: str, response: Response, *, continue_sending: bool = False
+    ) -> bool:
+        if not continue_sending:
+            self._wait_before_send = False
         image_reference: str | None = None
         failure_note: str | None = None
         message_text = response.text
@@ -300,9 +310,12 @@ class AstrBotMessenger:
         language = self._language_provider()
         fallback: list[FileLink] = list(outcome.fallback)
         delivered = False
+        self._wait_before_send = False
         try:
             if outcome.notice:
-                delivered = await self.send_response(umo, Response(outcome.notice))
+                delivered = await self.send_response(
+                    umo, Response(outcome.notice), continue_sending=True
+                )
                 return delivered
             for file in outcome.files:
                 chain = MessageChain()
@@ -326,7 +339,11 @@ class AstrBotMessenger:
                 )
                 if len(lines) > 1:
                     delivered = (
-                        await self.send_response(umo, Response("\n\n".join(lines)))
+                        await self.send_response(
+                            umo,
+                            Response("\n\n".join(lines)),
+                            continue_sending=True,
+                        )
                     ) or delivered
             return delivered
         finally:

@@ -13,6 +13,7 @@ try:
     import astrbot.api.message_components as Comp
 
     from canvas_lms.astrbot_adapter import (
+        SEND_ITERVAL_SECONDS,
         AstrBotBodyRenderer,
         AstrBotMessenger,
         AstrBotTargetResolver,
@@ -221,6 +222,50 @@ async def test_messenger_body_image_and_failure_note():
     assert await messenger.send_response("u", Response("detail", body=body)) is True
     image = context.sent[1][1].chain[0]
     assert isinstance(image, Comp.Image) and image.file == str(local_path)
+
+
+@pytest.mark.anyio
+async def test_messenger_paces_consecutive_sends_and_stops_after_failure(tmp_path):
+    delays = []
+
+    async def fake_sleep(seconds):
+        delays.append(seconds)
+
+    context = FakeContext()
+    messenger = make_messenger(context)
+    messenger._sleep = fake_sleep
+    text = ("line " + "x" * 50 + "\n") * 100
+    body = BodyContent(html="<p>hello</p>", base_url="https://canvas.example.edu/courses/1")
+    assert await messenger.send_response("u", Response(text, body=body)) is True
+    assert len(context.sent) >= 3
+    assert delays == [SEND_ITERVAL_SECONDS] * (len(context.sent) - 1)
+
+    first = tmp_path / "first.txt"
+    second = tmp_path / "second.pdf"
+    first.write_bytes(b"one")
+    second.write_bytes(b"two")
+    delays = []
+    context = FakeContext()
+    messenger = make_messenger(context)
+    messenger._sleep = fake_sleep
+    outcome = AttachmentOutcome(
+        files=(
+            DownloadedFile(1, "first.txt", first, "https://canvas.example.edu/files/1"),
+            DownloadedFile(2, "second.pdf", second, "https://canvas.example.edu/files/2"),
+        ),
+        fallback=(FileLink("missing.zip", "https://canvas.example.edu/files/3"),),
+    )
+    assert await messenger.send_attachments("u", outcome) is True
+    assert len(context.sent) == 3
+    assert delays == [SEND_ITERVAL_SECONDS, SEND_ITERVAL_SECONDS]
+
+    delays = []
+    context = FakeContext(results=[True, False])
+    messenger = make_messenger(context)
+    messenger._sleep = fake_sleep
+    assert await messenger.send_response("u", Response(text)) is False
+    assert len(context.sent) == 2
+    assert delays == [SEND_ITERVAL_SECONDS]
 
 
 @pytest.mark.anyio
