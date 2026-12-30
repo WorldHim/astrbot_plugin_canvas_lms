@@ -144,6 +144,27 @@ def test_reminder_stage_boundaries_and_flags(remaining, flags, expected):
     )
 
 
+def test_reminder_zero_grace_and_closed_deadline_and_grace_edges():
+    def stage(remaining, hours=(24, 12, 6, 3, 0), grace=90):
+        record = assignment_record(due_at=(NOW + remaining).isoformat())
+        found = collect_reminders(
+            full_record(assignments={"1": {"10": record}}),
+            list(hours),
+            grace,
+            NOW,
+        )
+        return found[0][2] if found else None
+
+    assert stage(timedelta(0), grace=0) == 4
+    assert stage(timedelta(seconds=-1), grace=0) is None
+    assert stage(timedelta(hours=1), grace=0) == 3
+    assert stage(timedelta(days=-90), grace=90) == 4
+    assert stage(timedelta(days=-90, seconds=-1), grace=90) is None
+    assert stage(timedelta(0), hours=(24, 3), grace=0) == 1
+    assert stage(timedelta(seconds=-1), hours=(24, 3), grace=0) is None
+    assert stage(timedelta(seconds=1), hours=(24, 3), grace=0) == 1
+
+
 @pytest.mark.parametrize(
     "submission",
     [

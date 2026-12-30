@@ -37,7 +37,10 @@ def _get_reminder_stage(
     for stage in range(len(hours)):
         if flags[stage]:
             continue
-        if bounds[stage + 1] < remaining <= bounds[stage]:
+        if stage == len(hours) - 1:
+            if bounds[stage + 1] <= remaining <= bounds[stage]:
+                return stage
+        elif bounds[stage + 1] < remaining <= bounds[stage]:
             return stage
     return None
 
