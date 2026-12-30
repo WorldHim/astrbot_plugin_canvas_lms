@@ -6,12 +6,6 @@ from ..core.utils import get_field
 from ..i18n import translate
 
 
-def course_title(course: Any) -> str:
-    code = str(get_field(course, "course_code", "") or "").strip()
-    name = str(get_field(course, "name", "") or "").strip()
-    return " ".join(part for part in (code, name) if part) or translate("zh-CN", "common.unknown")
-
-
 def render_course_summary(course: Any, language: str) -> str:
     code = str(get_field(course, "course_code", "") or "").strip()
     name = str(get_field(course, "name", "") or "").strip()

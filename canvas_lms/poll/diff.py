@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..core.records import FullRecord
-from ..core.utils import get_field
 
 IGNORE_ITEM = frozenset({"read_state", "if_reminded"})
 
@@ -98,7 +97,3 @@ def diff(last: dict[str, Any], current: FullRecord) -> list[Event]:
     return [
         event for event in events if event.course_id in current.courses or event.type == "course"
     ]
-
-
-def record_field(record: Any, name: str, default: Any = None) -> Any:
-    return get_field(record, name, default)

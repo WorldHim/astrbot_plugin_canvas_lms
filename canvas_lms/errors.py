@@ -37,7 +37,3 @@ class CanvasTimeoutError(CanvasUnavailableError):
 class CanvasNetworkError(CanvasUnavailableError):
     def __init__(self) -> None:
         super().__init__("error.canvas.network")
-
-
-class DeliveryError(Exception):
-    """A message could not be handed to the selected AstrBot platform."""

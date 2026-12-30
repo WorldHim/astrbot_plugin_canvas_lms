@@ -57,8 +57,3 @@ class AttachmentOutcome:
     files: tuple[DownloadedFile, ...] = ()
     fallback: tuple[FileLink, ...] = ()
     notice: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class TargetResolution:
-    targets: tuple[str, ...]
