@@ -259,8 +259,8 @@ def test_notify_responses_are_grouped_localized_batched_and_safe_for_removed():
     for expected in (
         "📬 Canvas updates",
         "📚 Courses",
-        "📝 Assignments",
-        "📢 Announcements",
+        "📝 Tasks",
+        "📢 Posts",
         "🆕",
         "🗑️",
         "CS101 Algorithms",

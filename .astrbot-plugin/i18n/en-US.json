@@ -31,15 +31,15 @@
       "labels": ["简体中文", "English"]
     },
     "canvas_poll_interval_minutes": {
-      "description": "Automatic poll interval (minutes)",
-      "hint": "At least 1 minute. A change takes effect at the next scheduled wake-up at the latest."
+      "description": "Poll interval (minutes)",
+      "hint": "At least 1 minute. A change takes effect at the next scheduled run at the latest."
     },
     "canvas_remind_hours": {
-      "description": "Deadline reminder hours",
+      "description": "Hours before the deadline for reminders",
       "hint": "A strictly descending list of non-negative integers, for example 24,12,6,3,0. Each threshold is reminded once."
     },
     "canvas_remind_grace_days": {
-      "description": "Reminder catch-up window (days)",
+      "description": "Window after the deadline (days)",
       "hint": "How many days after the deadline a missed reminder may still be sent. Use 0 to disable catch-up."
     }
   }

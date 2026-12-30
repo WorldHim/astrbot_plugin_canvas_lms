@@ -53,7 +53,7 @@ def test_parse_and_format_time_in_both_languages():
     ("delta", "kind", "zh", "en"),
     [
         (None, "none", "无截止时间", "no due date"),
-        (timedelta(seconds=-1), "expired", "已截止", "expired"),
+        (timedelta(seconds=-1), "expired", "已截止", "Past deadline"),
         (timedelta(minutes=59), "minutes", "59分钟", "59m"),
         (timedelta(hours=2, minutes=5), "hours", "2小时5分钟", "2h 5m"),
         (timedelta(days=3, hours=4), "days", "3天4小时", "3d 4h"),
@@ -84,14 +84,14 @@ def test_assignment_renderers_cover_grading_submission_and_due():
     )
     text = render_assignment_detail(graded, TZ, "en-US")
     assert "Assignment ID: 201" in text
-    assert "graded 9.5/10.00" in text
+    assert "Score 9.5/10.00" in text
     assert "2026-12-26 08:00" not in text  # graded status supersedes due date
     points_grading = make_assignment(
         grading_type="letter_grade",
         points_possible=100,
         submission={"workflow_state": "graded", "grade": "A"},
     )
-    assert "graded A" in render_assignment_detail(points_grading, TZ, "en-US")
+    assert "Score A" in render_assignment_detail(points_grading, TZ, "en-US")
     submitted = make_assignment(
         submission={
             "workflow_state": "submitted",
