@@ -34,6 +34,13 @@ from .canvas_lms.storage import StateStore
 PLUGIN_NAME = "astrbot_plugin_canvas_lms"
 DEFAULT_POLL_SECONDS = 300
 TEMP_FILE_MAX_AGE_SECONDS = 24 * 60 * 60
+MAX_BACKOFF_FACTOR = 16
+POLL_LOG_EVERY_FAILURES = 5
+
+
+def poll_backoff_seconds(base_seconds: int, failure_count: int) -> int:
+    exp = min(max(failure_count, 0), 4)
+    return base_seconds * (2 ** exp)
 
 
 class CanvasLMSPlugin(Star):
@@ -82,6 +89,8 @@ class CanvasLMSPlugin(Star):
             temp_dir=self._temp_dir,
         )
         self._poll_task: asyncio.Task[None] | None = None
+        self._poll_failure_count = 0
+        self._last_poll_error: str | None = None
 
     async def initialize(self) -> None:
         """Start the single poll loop and clean stale attachment temp files."""
@@ -119,20 +128,53 @@ class CanvasLMSPlugin(Star):
 
     async def _poll_loop(self) -> None:
         while True:
-            await asyncio.sleep(self._poll_interval_seconds())
+            await asyncio.sleep(
+                poll_backoff_seconds(self._poll_interval_seconds(), self._poll_failure_count)
+            )
             try:
                 result = await self._poller.run(manual=False)
             except asyncio.CancelledError:
                 raise
             except Exception:
-                self.logger.exception("Unexpected Canvas background poll failure")
+                self._record_poll_failure(
+                    translate(self._language_provider(), "error.canvas.unknown")
+                )
                 continue
-            if result.status is PollStatus.FAILED:
-                self.logger.warning("Canvas background poll failed: %s", result.error)
-            elif result.status is PollStatus.SKIPPED:
-                self.logger.debug("Canvas background poll skipped: %s", result.reason)
-            elif result.status is PollStatus.NOTIFIED:
-                self.logger.info("Canvas background poll sent %d change(s)", len(result.events))
+            self._record_poll_result(result)
+
+    def _record_poll_failure(self, message: str) -> None:
+        self._poll_failure_count += 1
+        if (
+            self._poll_failure_count == 1
+            or message != self._last_poll_error
+            or self._poll_failure_count % POLL_LOG_EVERY_FAILURES == 0
+        ):
+            self.logger.warning("Canvas background poll failed: %s", message)
+        else:
+            self.logger.debug(
+                "Canvas background poll still failed (%d): %s",
+                self._poll_failure_count,
+                message,
+            )
+        self._last_poll_error = message
+
+    def _record_poll_result(self, result: Any) -> None:
+        if result.status is PollStatus.FAILED:
+            self._record_poll_failure(
+                result.error
+                or translate(self._language_provider(), "error.canvas.unknown")
+            )
+            return
+        if self._poll_failure_count:
+            self.logger.info(
+                "Canvas poll recovered after %d failure(s)", self._poll_failure_count
+            )
+        self._poll_failure_count = 0
+        self._last_poll_error = None
+        if result.status is PollStatus.SKIPPED:
+            self.logger.debug("Canvas background poll skipped: %s", result.reason)
+        elif result.status is PollStatus.NOTIFIED:
+            self.logger.info("Canvas background poll sent %d change(s)", len(result.events))
 
     async def _send_result(self, umo: str, result: Response | AttachmentOutcome) -> bool:
         if isinstance(result, AttachmentOutcome):

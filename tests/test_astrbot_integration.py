@@ -419,3 +419,24 @@ async def test_whitelist_allows_by_user_or_session_and_rejects_other_source(isol
     )
     assert len(context.sent) == before + 1
     assert "not allowed to use the Canvas LMS" in plain_text(context.sent[-1][1])
+
+
+def test_poll_backoff_schedule_is_exponential_and_capped():
+    assert [
+        plugin_main.poll_backoff_seconds(300, failure_count)
+        for failure_count in range(7)
+    ] == [300, 600, 1200, 2400, 4800, 4800, 4800]
+    assert plugin_main.poll_backoff_seconds(60, 0) == 60
+
+
+def test_poll_failure_log_is_degreded_and_recovery_resets(isolated_root, caplog):
+    context = FakeContext()
+    plugin = make_plugin(context)
+    with caplog.at_level(logging.WARNING):
+        for _ in range(5):
+            plugin._record_poll_failure("same")
+    assert caplog.text.count("Canvas background poll failed") == 2
+    assert plugin._poll_failure_count == 5
+    plugin._record_poll_result(SimpleNamespace(status=plugin_main.PollStatus.UNCHANGED))
+    assert plugin._poll_failure_count == 0
+    assert "recovered after 5" in caplog.text
