@@ -33,7 +33,6 @@ def make_config(**overrides: Any) -> dict[str, Any]:
         "canvas_access_token": TOKEN,
         "canvas_push_targets": [TARGET],
         "language": "zh-CN",
-        "tz": "Asia/Shanghai",
         "canvas_poll_interval_minutes": 5,
         "canvas_remind_hours": [24, 12, 6, 3, 0],
         "canvas_remind_grace_days": 90,

@@ -48,7 +48,8 @@ class CanvasLMSPlugin(Star):
         self._api = CanvasAPI()
 
         def settings_provider():
-            return load_settings(self.config)
+            astrbot_timezone = self.context.get_config().get("timezone")
+            return load_settings(self.config, astrbot_timezone=astrbot_timezone)
 
         def language_provider() -> str:
             return normalize_language(self.config.get("language"))

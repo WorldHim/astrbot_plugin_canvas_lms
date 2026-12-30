@@ -85,15 +85,14 @@ def _parse_push_targets(value: object) -> tuple[str, ...]:
     return tuple(targets)
 
 
-def _parse_timezone(value: object) -> tzinfo | None:
+def _resolve_timezone(value: object) -> tzinfo:
     name = str(value or "").strip()
-    if not name:
-        return None
-    try:
-        return ZoneInfo(name)
-    except (ZoneInfoNotFoundError, ValueError):
-        logger.warning("Invalid Canvas plugin timezone %r; using the host timezone", name)
-        return None
+    if name:
+        try:
+            return ZoneInfo(name)
+        except (ZoneInfoNotFoundError, ValueError):
+            logger.warning("Invalid AstrBot timezone %r; using the host timezone", name)
+    return _local_timezone()
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,8 +107,11 @@ class Settings:
     push_targets: tuple[str, ...]
 
 
-def load_settings(config: Mapping[str, object]) -> Settings:
+def load_settings(config: Mapping[str, object], *, astrbot_timezone: object = None) -> Settings:
     """Validate a live AstrBot config mapping.
+
+    Time display uses AstrBot's global ``timezone`` value supplied by the
+    caller. The plugin's own config has no timezone setting.
 
     Raises:
         CanvasConfigError: A missing or invalid setting. Its ``key`` is a
@@ -152,7 +154,7 @@ def load_settings(config: Mapping[str, object]) -> Settings:
     return Settings(
         base_url=base_url,
         token=token,
-        timezone=_parse_timezone(config.get("tz")) or _local_timezone(),
+        timezone=_resolve_timezone(astrbot_timezone),
         poll_interval_minutes=interval,
         remind_hours=_parse_remind_hours(config.get("canvas_remind_hours")),
         remind_grace_days=grace_days,

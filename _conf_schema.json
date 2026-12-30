@@ -27,12 +27,6 @@
     "options": ["zh-CN", "en-US"],
     "labels": ["简体中文", "English"]
   },
-  "tz": {
-    "type": "string",
-    "description": "显示时区",
-    "hint": "IANA 时区名称，例如 Asia/Shanghai。留空或无效时使用运行 AstrBot 的主机本地时区。",
-    "default": ""
-  },
   "canvas_poll_interval_minutes": {
     "type": "int",
     "description": "自动轮询间隔（分钟）",
@@ -54,4 +48,3 @@
     "slider": {"min": 0, "max": 365, "step": 1}
   }
 }
-

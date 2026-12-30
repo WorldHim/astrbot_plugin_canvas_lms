@@ -22,10 +22,6 @@
       "hint": "Controls command replies, buttons, update pushes, and reminders. WebUI labels follow AstrBot's interface language.",
       "labels": ["简体中文", "English"]
     },
-    "tz": {
-      "description": "Display time zone",
-      "hint": "An IANA name such as Asia/Shanghai. If empty or invalid, the AstrBot host's local time zone is used."
-    },
     "canvas_poll_interval_minutes": {
       "description": "Automatic poll interval (minutes)",
       "hint": "At least 1 minute. A change takes effect at the next scheduled wake-up at the latest."
@@ -40,4 +36,3 @@
     }
   }
 }
-

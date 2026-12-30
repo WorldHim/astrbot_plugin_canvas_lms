@@ -22,10 +22,6 @@
       "hint": "控制指令回复、按钮、更新推送和提醒的语言；WebUI 文案跟随 AstrBot 界面语言。",
       "labels": ["简体中文", "English"]
     },
-    "tz": {
-      "description": "显示时区",
-      "hint": "IANA 时区名称，例如 Asia/Shanghai。留空或无效时使用运行 AstrBot 的主机本地时区。"
-    },
     "canvas_poll_interval_minutes": {
       "description": "自动轮询间隔（分钟）",
       "hint": "至少为 1 分钟。修改后最多在下一次唤醒时生效。"
@@ -40,4 +36,3 @@
     }
   }
 }
-

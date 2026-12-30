@@ -50,10 +50,11 @@ class FakeContext:
         self.return_value = True
         self.raises = False
         self.config_umos = []
+        self.config = {"t2i_endpoint": None, "timezone": "Asia/Shanghai"}
 
     def get_config(self, umo=None):
         self.config_umos.append(umo)
-        return {"t2i_endpoint": None}
+        return self.config
 
     def get_platform_inst(self, platform_id):
         return self.platforms.get(platform_id)
@@ -186,6 +187,23 @@ async def test_language_switch_is_live_and_unexpected_error_is_sanitized(isolate
     assert event.stop_calls == 1
     assert plain_text(context.sent[-1][1]) == translate("en-US", "error.internal")
     assert TOKEN not in plain_text(context.sent[-1][1])
+
+
+@pytest.mark.anyio
+async def test_display_timezone_follows_astrbot_config_live(isolated_root):
+    context = FakeContext()
+    context.config["timezone"] = "UTC"
+    api = FakeAPI()
+    api.assignments = [make_assignment(due_at="2026-12-26T00:00:00Z")]
+    config = make_config(language="en-US", tz="Asia/Tokyo")
+    plugin = make_plugin(context, config=config, api=api)
+
+    await plugin.canvas(FakeMessageEvent("canvas assignments 101"))
+    assert "due 2026-12-26 00:00" in plain_text(context.sent[-1][1])
+
+    context.config["timezone"] = "America/New_York"
+    await plugin.canvas(FakeMessageEvent("canvas assignments 101"))
+    assert "due 2026-12-25 19:00" in plain_text(context.sent[-1][1])
 
 
 @pytest.mark.anyio

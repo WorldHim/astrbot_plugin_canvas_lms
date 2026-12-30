@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fakes import TOKEN, make_config
@@ -58,7 +58,8 @@ def test_valid_config_normalizes_defaults_and_ui_strings():
                 "b:FriendMessage:v",
             ],
             language="en-US",
-        )
+        ),
+        astrbot_timezone="Asia/Shanghai",
     )
     assert settings.base_url == "https://canvas.example.edu/base"
     assert settings.poll_interval_minutes == 7
@@ -67,6 +68,7 @@ def test_valid_config_normalizes_defaults_and_ui_strings():
     assert settings.push_targets == ("a:FriendMessage:u", "b:FriendMessage:v")
     assert settings.language == "en-US"
     assert settings.token == TOKEN
+    assert settings.timezone.utcoffset(datetime(2026, 1, 1, tzinfo=UTC)) == timedelta(hours=8)
     assert TOKEN not in repr(settings)
 
 
@@ -76,14 +78,24 @@ def test_comma_string_reminder_hours_and_unsupported_language():
     assert settings.language == "zh-CN"
 
 
-def test_invalid_timezone_falls_back_to_host_timezone(caplog):
-    settings = load_settings(make_config(tz="Not/A_Real_Zone"))
+def test_timezone_comes_from_astrbot_and_ignores_plugin_tz():
+    settings = load_settings(
+        make_config(tz="America/New_York"),
+        astrbot_timezone="Asia/Tokyo",
+    )
+    assert settings.timezone.key == "Asia/Tokyo"
+    assert settings.timezone.utcoffset(datetime(2026, 1, 1, tzinfo=UTC)) == timedelta(hours=9)
+
+
+def test_invalid_astrbot_timezone_falls_back_to_host_timezone(caplog):
+    settings = load_settings(make_config(), astrbot_timezone="Not/A_Real_Zone")
     expected = datetime.now(UTC).astimezone().tzinfo
     assert settings.timezone.utcoffset(datetime.now(UTC)) == expected.utcoffset(datetime.now(UTC))
-    assert "Invalid Canvas plugin timezone" in caplog.text
+    assert "Invalid AstrBot timezone" in caplog.text
 
 
-def test_empty_timezone_uses_host_timezone():
-    settings = load_settings(make_config(tz=""))
+@pytest.mark.parametrize("value", [None, "", "   "])
+def test_empty_astrbot_timezone_uses_host_timezone(value):
+    settings = load_settings(make_config(tz="Asia/Tokyo"), astrbot_timezone=value)
     expected = datetime.now(UTC).astimezone().tzinfo
     assert settings.timezone.utcoffset(datetime.now(UTC)) == expected.utcoffset(datetime.now(UTC))
