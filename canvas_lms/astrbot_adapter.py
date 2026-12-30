@@ -38,6 +38,7 @@ QQ_MAX_LABEL_CHARS = 10
 QQ_OFFICIAL_PLATFORMS = {"qq_official", "qq_official_webhook"}
 BODY_RENDER_TIMEOUT = 30.0
 SEND_ITERVAL_SECONDS = 0.5
+ACTION_TIMEOUT_SECONDS = 24 * 60 * 60
 
 
 def split_text(text: str, limit: int = MAX_TEXT_CHARS) -> list[str]:
@@ -163,6 +164,7 @@ def build_action_rows(
                 Comp.ActionRow(
                     buttons=buttons,
                     fallback_text=" | ".join(hints) or None,
+                    action_timeout=ACTION_TIMEOUT_SECONDS,
                 )
             )
     return result

@@ -13,6 +13,7 @@ try:
     import astrbot.api.message_components as Comp
 
     from canvas_lms.astrbot_adapter import (
+        ACTION_TIMEOUT_SECONDS,
         SEND_ITERVAL_SECONDS,
         AstrBotBodyRenderer,
         AstrBotMessenger,
@@ -141,6 +142,10 @@ def test_action_rows_are_qq_bounded_unique_and_json_serializable(caplog):
         result = build_action_rows(rows, logging.getLogger("test.adapter"))
     assert len(result) == 2
     assert all(isinstance(row, Comp.ActionRow) for row in result)
+    assert all(
+        row.action_timeout == ACTION_TIMEOUT_SECONDS for row in result
+    )
+    assert result[0].toDict()["data"]["action_timeout"] == ACTION_TIMEOUT_SECONDS
     first = result[0].buttons
     assert [button.label for button in first] == ["📚 Courses", long_label[:10]]
     assert all(len(button.label) <= 10 for button in first)
@@ -163,6 +168,7 @@ def test_action_rows_are_qq_bounded_unique_and_json_serializable(caplog):
     ids = [button.id for row in truncated for button in row.buttons]
     assert len(ids) == len(set(ids)) == 25
     assert all(len(row.fallback_text) > 0 for row in truncated)
+    assert all(row.action_timeout == ACTION_TIMEOUT_SECONDS for row in truncated)
 
 
 @pytest.mark.anyio
