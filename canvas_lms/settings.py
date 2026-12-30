@@ -85,6 +85,25 @@ def _parse_push_targets(value: object) -> tuple[str, ...]:
     return tuple(targets)
 
 
+def _parse_id_list(value: object, key: str) -> tuple[str, ...]:
+    if value is None:
+        return ()
+    if isinstance(value, str):
+        raw_items: list[object] = value.replace(",", " ").split()
+    elif isinstance(value, (list, tuple)):
+        raw_items = list(value)
+    else:
+        raise _invalid(key)
+    items: list[str] = []
+    for item in raw_items:
+        if not isinstance(item, str):
+            raise _invalid(key)
+        normalized = item.strip()
+        if normalized and normalized not in items:
+            items.append(normalized)
+    return tuple(items)
+
+
 def _resolve_timezone(value: object) -> tzinfo:
     name = str(value or "").strip()
     if name:
@@ -105,6 +124,17 @@ class Settings:
     remind_grace_days: int
     language: str
     push_targets: tuple[str, ...]
+    allow_users: tuple[str, ...]
+    allow_sessions: tuple[str, ...]
+
+    def is_source_allowed(self, user_id: str, umo: str) -> bool:
+        if not self.allow_users and not self.allow_sessions:
+            return False
+        sender = str(user_id or "").strip()
+        origin = str(umo or "").strip()
+        return (bool(sender) and sender in self.allow_users) or (
+            bool(origin) and origin in self.allow_sessions
+        )
 
 
 def load_settings(config: Mapping[str, object], *, astrbot_timezone: object = None) -> Settings:
@@ -151,6 +181,12 @@ def load_settings(config: Mapping[str, object], *, astrbot_timezone: object = No
         "error.config.grace_days",
         minimum=0,
     )
+    allow_users = _parse_id_list(
+        config.get("canvas_allow_users"), "error.config.allowlist_invalid"
+    )
+    allow_sessions = _parse_id_list(
+        config.get("canvas_allow_sessions"), "error.config.allowlist_invalid"
+    )
     return Settings(
         base_url=base_url,
         token=token,
@@ -160,6 +196,8 @@ def load_settings(config: Mapping[str, object], *, astrbot_timezone: object = No
         remind_grace_days=grace_days,
         language=normalize_language(config.get("language", DEFAULT_LANGUAGE)),
         push_targets=_parse_push_targets(config.get("canvas_push_targets")),
+        allow_users=allow_users,
+        allow_sessions=allow_sessions,
     )
 
 

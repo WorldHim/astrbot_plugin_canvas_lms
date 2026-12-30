@@ -17,6 +17,14 @@
       "description": "推送聊天",
       "hint": "在会话选择器中选择 QQ 官方机器人的私聊。可多选；只接受 QQ 官方私聊，平台需保持在线。请先给机器人发送一条私聊，使其出现在列表中。"
     },
+    "canvas_allow_users": {
+      "description": "允许使用指令的用户 ID",
+      "hint": "默认留空会拒绝所有来源。填写 AstrBot 发送者的 user_id；可填多个，也可用逗号或空白分隔的字符串。"
+    },
+    "canvas_allow_sessions": {
+      "description": "允许使用指令的会话标识",
+      "hint": "默认留空会拒绝所有来源。填写完整 UMO，例如 平台实例ID:FriendMessage:用户会话ID；可填多个，也可用逗号或空白分隔的字符串。"
+    },
     "language": {
       "description": "机器人回复语言",
       "hint": "控制指令回复、按钮、更新推送和提醒的语言；WebUI 文案跟随 AstrBot 界面语言。",

@@ -17,6 +17,14 @@
       "description": "Push chats",
       "hint": "Select QQ Official private chats in the session selector. Multiple chats are allowed, but only QQ Official private chats are accepted and the bot must be online. Send the bot a private message first so the chat appears in the selector."
     },
+    "canvas_allow_users": {
+      "description": "User IDs allowed to run commands",
+      "hint": "An empty list denies every source. Enter AstrBot sender user_id values; multiple entries are allowed, or use a comma or space separated string."
+    },
+    "canvas_allow_sessions": {
+      "description": "Session identifiers allowed to run commands",
+      "hint": "An empty list denies every source. Enter full UMO values such as platform instance ID:FriendMessage:session ID; multiple entries are allowed, or use a comma or space separated string."
+    },
     "language": {
       "description": "Bot reply language",
       "hint": "Controls command replies, buttons, update pushes, and reminders. WebUI labels follow AstrBot's interface language.",

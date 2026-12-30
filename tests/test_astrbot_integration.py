@@ -75,18 +75,22 @@ class FakePlatform:
 
 
 class FakeMessageEvent:
-    def __init__(self, text, umo=TARGET) -> None:
+    def __init__(self, text, umo=TARGET, sender_id="user-openid") -> None:
         self.message_str = text
         self.unified_msg_origin = umo
+        self.sender_id = sender_id
         self.stop_calls = 0
+
+    def get_sender_id(self):
+        return self.sender_id
 
     def stop_event(self):
         self.stop_calls += 1
 
 
 class FakeButtonEvent(FakeMessageEvent):
-    def __init__(self, action_id, data, umo=TARGET) -> None:
-        super().__init__("", umo)
+    def __init__(self, action_id, data, umo=TARGET, sender_id="user-openid") -> None:
+        super().__init__("", umo, sender_id=sender_id)
         self._interaction = SimpleNamespace(action_id=action_id, data=data)
 
     def get_button_interaction(self):
@@ -353,3 +357,65 @@ async def test_initialize_cleans_stale_temp_and_terminate_is_idempotent(isolated
     assert task.cancelled()
     assert plugin._poll_task is None
     await plugin.terminate()
+
+
+@pytest.mark.anyio
+async def test_whitelist_denies_text_and_buttons_without_canvas_calls(isolated_root):
+    context = FakeContext()
+    api = FakeAPI()
+    api.error = RuntimeError("Canvas must not be called")
+    config = make_config(
+        language="en-US", canvas_allow_users=[], canvas_allow_sessions=[]
+    )
+    plugin = make_plugin(context, config=config, api=api)
+
+    text_event = FakeMessageEvent("canvas help")
+    await plugin.canvas(text_event)
+    assert text_event.stop_calls == 1
+    assert len(context.sent) == 1
+    assert "not allowed to use the Canvas LMS" in plain_text(context.sent[-1][1])
+    assert "operation failed" not in plain_text(context.sent[-1][1]).lower()
+
+    button_event = FakeButtonEvent("canvas_lms:nav:r0c0", {"argv": ["courses"]})
+    await plugin.canvas_button(button_event)
+    assert button_event.stop_calls == 1
+    assert len(context.sent) == 2
+    assert "not allowed to use the Canvas LMS" in plain_text(context.sent[-1][1])
+
+
+@pytest.mark.anyio
+async def test_whitelist_allows_by_user_or_session_and_rejects_other_source(isolated_root):
+    context = FakeContext()
+    api = FakeAPI()
+    api.courses = []
+    plugin = make_plugin(
+        context,
+        config=make_config(
+            language="en-US",
+            canvas_allow_users=["alice"],
+            canvas_allow_sessions=[TARGET],
+        ),
+        api=api,
+    )
+    await plugin.canvas(
+        FakeMessageEvent(
+            "canvas courses",
+            umo="other:FriendMessage:alice-private",
+            sender_id="alice",
+        )
+    )
+    assert "No courses." in plain_text(context.sent[-1][1])
+
+    await plugin.canvas(FakeMessageEvent("canvas courses", sender_id="stranger"))
+    assert "No courses." in plain_text(context.sent[-1][1])
+
+    before = len(context.sent)
+    await plugin.canvas(
+        FakeMessageEvent(
+            "canvas courses",
+            umo="other:FriendMessage:stranger",
+            sender_id="stranger",
+        )
+    )
+    assert len(context.sent) == before + 1
+    assert "not allowed to use the Canvas LMS" in plain_text(context.sent[-1][1])

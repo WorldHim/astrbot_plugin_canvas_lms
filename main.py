@@ -148,10 +148,25 @@ class CanvasLMSPlugin(Star):
         except Exception:
             self.logger.exception("Could not send Canvas error reply")
 
+    def _sender_id(self, event: Any) -> str:
+        try:
+            return str(event.get_sender_id() or "")
+        except Exception:
+            return ""
+
     @filter.command("canvas")
     async def canvas(self, event: AstrMessageEvent) -> None:
         """Canvas LMS 指令入口；发送 /canvas help 查看全部子命令。"""
         try:
+            settings = self._settings_provider()
+            if not settings.is_source_allowed(
+                self._sender_id(event), event.unified_msg_origin
+            ):
+                await self._messenger.send_response(
+                    event.unified_msg_origin,
+                    Response(translate(settings.language, "error.access.denied")),
+                )
+                return
             result = await self._service.run_text(event.message_str)
             await self._send_result(event.unified_msg_origin, result)
         except asyncio.CancelledError:
@@ -181,6 +196,13 @@ class CanvasLMSPlugin(Star):
         umo = event.unified_msg_origin
         language = self._language_provider()
         try:
+            settings = self._settings_provider()
+            if not settings.is_source_allowed(self._sender_id(event), umo):
+                await self._messenger.send_response(
+                    umo,
+                    Response(translate(settings.language, "error.access.denied")),
+                )
+                return
             if is_navigation:
                 parsed = parse_nav_data(interaction.data)
                 if parsed is None:

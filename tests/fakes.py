@@ -23,6 +23,8 @@ def make_settings(**overrides: Any) -> Settings:
         "remind_grace_days": 90,
         "language": "zh-CN",
         "push_targets": (TARGET,),
+        "allow_users": ("user-openid",),
+        "allow_sessions": (),
     }
     values.update(overrides)
     return Settings(**values)
@@ -33,6 +35,8 @@ def make_config(**overrides: Any) -> dict[str, Any]:
         "canvas_base_url": "https://canvas.example.edu/",
         "canvas_access_token": TOKEN,
         "canvas_push_targets": [TARGET],
+        "canvas_allow_users": ["user-openid"],
+        "canvas_allow_sessions": [],
         "language": "zh-CN",
         "canvas_poll_interval_minutes": 5,
         "canvas_remind_hours": [24, 12, 6, 3, 0],

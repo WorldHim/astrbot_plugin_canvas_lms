@@ -44,10 +44,17 @@
 | `canvas_base_url` | 空 | Canvas 站点根地址，必须为 `http://` 或 `https://`，例如 `https://canvas.example.edu`。可包含 Canvas 部署路径，但不允许查询串、片段或用户信息。末尾 `/` 会被去掉。 |
 | `canvas_access_token` | 空 | Canvas Access Token，必填。WebUI 中以密码字段显示；它保存在 AstrBot 的插件配置中，请保护 AstrBot 配置文件和备份。 |
 | `canvas_push_targets` | `[]` | **在会话选择器中选择**一个或多个 QQ 官方机器人私聊。必须选择满足 `平台实例ID:FriendMessage:<用户会话ID>` 且平台适配器为 `qq_official` / `qq_official_webhook` 的会话。可先给机器人发送一条私聊，会话才会出现在选择器里。不要推送群聊或频道。 |
+| `canvas_allow_users` | `[]` | 允许使用 `/canvas` 指令和按钮的 AstrBot 发送者 `user_id` 列表；支持列表或逗号/空白分隔的字符串。**默认留空会拒绝所有来源**。 |
+| `canvas_allow_sessions` | `[]` | 允许使用指令和按钮的完整 UMO 会话标识列表（如 `平台实例ID:FriendMessage:<用户会话ID>`）；支持列表或逗号/空白分隔的字符串。**默认留空会拒绝所有来源**。 |
 | `language` | `zh-CN` | 机器人回复语言：`zh-CN` 或 `en-US`。不支持的值回退为中文。 |
 | `canvas_poll_interval_minutes` | `5` | 自动轮询间隔，整数且至少 1 分钟。修改后在下一轮循环唤醒时生效。 |
 | `canvas_remind_hours` | `[24, 12, 6, 3, 0]` | 截止提醒提前小时数。必须是严格递减的非负整数；也可用逗号分隔的字符串配置。`0` 表示到达截止时刻的窗口；宽限天数内仍可补发错过的提醒。 |
 | `canvas_remind_grace_days` | `90` | 截止后允许补发提醒的天数，`0` 表示不补发。 |
+
+### 访问控制
+
+- 所有 `/canvas` 文本指令（包括 `help`）以及导航、附件按钮回调都先校验来源。两项白名单均为空时默认拒绝；配置后，发送者 `user_id` 命中用户列表，或完整 UMO 命中会话列表，即可使用。未授权请求不会访问 Canvas 或下载附件。
+- 白名单只控制谁能操作插件；轮询推送仍发往 `canvas_push_targets` 中选择的 QQ 官方私聊，二者独立配置。
 
 ### 显示时区
 

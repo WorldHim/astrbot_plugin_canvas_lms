@@ -32,6 +32,8 @@ from canvas_lms.settings import load_settings
         ({"canvas_remind_hours": 12}, "error.config.remind_hours_invalid"),
         ({"canvas_remind_grace_days": -1}, "error.config.grace_days"),
         ({"canvas_push_targets": 42}, "error.config.target_invalid"),
+        ({"canvas_allow_users": 42}, "error.config.allowlist_invalid"),
+        ({"canvas_allow_sessions": [{"id": "u"}]}, "error.config.allowlist_invalid"),
     ],
 )
 def test_invalid_config_has_translatable_error(patch, key):
@@ -68,6 +70,8 @@ def test_valid_config_normalizes_defaults_and_ui_strings():
     assert settings.push_targets == ("a:FriendMessage:u", "b:FriendMessage:v")
     assert settings.language == "en-US"
     assert settings.token == TOKEN
+    assert settings.allow_users == ("user-openid",)
+    assert settings.allow_sessions == ()
     assert settings.timezone.utcoffset(datetime(2026, 1, 1, tzinfo=UTC)) == timedelta(hours=8)
     assert TOKEN not in repr(settings)
 
@@ -99,3 +103,23 @@ def test_empty_astrbot_timezone_uses_host_timezone(value):
     settings = load_settings(make_config(tz="Asia/Tokyo"), astrbot_timezone=value)
     expected = datetime.now(UTC).astimezone().tzinfo
     assert settings.timezone.utcoffset(datetime.now(UTC)) == expected.utcoffset(datetime.now(UTC))
+
+
+def test_whitelist_defaults_to_deny_and_matches_parsed_user_or_session():
+    default = load_settings(
+        make_config(canvas_allow_users=[], canvas_allow_sessions=[])
+    )
+    assert not default.is_source_allowed("user-openid", "a:FriendMessage:u")
+
+    parsed = load_settings(
+        make_config(
+            canvas_allow_users="alice, bob alice",
+            canvas_allow_sessions=["a:FriendMessage:u", "b:FriendMessage:v"],
+        )
+    )
+    assert parsed.allow_users == ("alice", "bob")
+    assert parsed.allow_sessions == ("a:FriendMessage:u", "b:FriendMessage:v")
+    assert parsed.is_source_allowed("alice", "other:Message:z")
+    assert parsed.is_source_allowed("stranger", "b:FriendMessage:v")
+    assert not parsed.is_source_allowed("stranger", "c:FriendMessage:w")
+    assert parsed.is_source_allowed("", "a:FriendMessage:u")
