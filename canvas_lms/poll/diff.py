@@ -29,7 +29,7 @@ def _compare(
     obj: dict[str, Any] | None,
     ignore: frozenset[str] = frozenset(),
 ) -> dict[str, Any] | None:
-    if obj is None:
+    if not isinstance(obj, dict):
         return None
     return {key: value for key, value in obj.items() if key not in ignore}
 
@@ -41,9 +41,17 @@ def _diff_items(
     ignore: frozenset[str] = IGNORE_ITEM,
 ) -> list[Event]:
     events: list[Event] = []
+    if not isinstance(last, dict):
+        last = {}
+    if not isinstance(current, dict):
+        current = {}
     for course_id in set(current) | set(last):
         previous_items = last.get(course_id, {})
         current_items = current.get(course_id, {})
+        if not isinstance(previous_items, dict):
+            previous_items = {}
+        if not isinstance(current_items, dict):
+            current_items = {}
         for item_id in set(previous_items) | set(current_items):
             previous = previous_items.get(item_id)
             item = current_items.get(item_id)

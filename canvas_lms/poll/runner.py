@@ -113,128 +113,146 @@ class PollRunner:
             return PollResult(status=PollStatus.FAILED, error=message)
 
         now = self._now()
+        try:
+            def initialize_or_diff(state: dict[str, Any]) -> tuple[list[Event] | None, bool]:
+                if not state.get("initialized"):
+                    state.update(current.to_state())
+                    state["initialized"] = True
+                    state["last_poll_at"] = now.isoformat()
+                    state["last_error"] = None
+                    return None, False
 
-        def initialize_or_diff(state: dict[str, Any]) -> tuple[list[Event] | None, bool]:
-            if not state.get("initialized"):
-                state.update(current.to_state())
-                state["initialized"] = True
-                state["last_poll_at"] = now.isoformat()
-                state["last_error"] = None
-                return None, False
-
-            for course_id, assignments in current.assignments.items():
-                previous_course = state.get("assignments", {}).get(course_id, {})
-                if not isinstance(previous_course, dict):
-                    continue
-                for assignment_id, assignment in assignments.items():
-                    old = previous_course.get(assignment_id)
-                    if not isinstance(old, dict):
+                for course_id, assignments in current.assignments.items():
+                    previous_course = state.get("assignments", {}).get(course_id, {})
+                    if not isinstance(previous_course, dict):
                         continue
-                    old_flags = old.get("if_reminded")
-                    if (
-                        old.get("due_at") == assignment.get("due_at")
-                        and isinstance(old_flags, list)
-                        and len(old_flags) == len(settings.remind_hours)
-                    ):
-                        assignment["if_reminded"] = [bool(flag) for flag in old_flags]
-            return diff(state, current), True
+                    for assignment_id, assignment in assignments.items():
+                        old = previous_course.get(assignment_id)
+                        if not isinstance(old, dict):
+                            continue
+                        old_flags = old.get("if_reminded")
+                        if (
+                            old.get("due_at") == assignment.get("due_at")
+                            and isinstance(old_flags, list)
+                            and len(old_flags) == len(settings.remind_hours)
+                        ):
+                            assignment["if_reminded"] = [bool(flag) for flag in old_flags]
+                return diff(state, current), True
 
-        events, was_initialized = await self._store.update(initialize_or_diff)
-        reminders = collect_reminders(
-            current,
-            list(settings.remind_hours),
-            settings.remind_grace_days,
-            now=now,
-        )
-        if not was_initialized and not reminders:
-            self._logger.info("Canvas baseline initialized: %d course(s)", len(current.courses))
-            return PollResult(
-                status=PollStatus.INITIALIZED,
-                courses=current.courses,
-            )
-
-        events = events or []
-        if not events and not reminders:
-            await self._store.update(
-                lambda state: state.update(
-                    last_poll_at=now.isoformat(),
-                    last_error=None,
-                )
-            )
-            return PollResult(
-                status=PollStatus.UNCHANGED,
-                events=(),
-                courses=current.courses,
-            )
-
-        renderable_events = [
-            event
-            for event in events
-            if render_event(current.courses, event, settings.timezone, settings.language)
-            is not None
-        ]
-        responses = build_notify_responses(
-            current.courses, renderable_events, settings.timezone, settings.language
-        )
-        responses.extend(
-            build_reminder_responses(
+            events, was_initialized = await self._store.update(initialize_or_diff)
+            reminders = collect_reminders(
                 current,
-                reminders,
-                settings.timezone,
-                settings.language,
+                list(settings.remind_hours),
+                settings.remind_grace_days,
                 now=now,
             )
-        )
-        if not responses:
-            # Only non-display metadata changed (for example an attachment list).
-            # Commit the normalized snapshot without claiming a notification.
-            def commit_hidden(state: dict[str, Any]) -> None:
+            if not was_initialized and not reminders:
+                self._logger.info("Canvas baseline initialized: %d course(s)", len(current.courses))
+                return PollResult(
+                    status=PollStatus.INITIALIZED,
+                    courses=current.courses,
+                )
+
+            events = events or []
+            if not events and not reminders:
+                await self._store.update(
+                    lambda state: state.update(
+                        last_poll_at=now.isoformat(),
+                        last_error=None,
+                    )
+                )
+                return PollResult(
+                    status=PollStatus.UNCHANGED,
+                    events=(),
+                    courses=current.courses,
+                )
+
+            renderable_events = [
+                event
+                for event in events
+                if render_event(current.courses, event, settings.timezone, settings.language)
+                is not None
+            ]
+            responses = build_notify_responses(
+                current.courses, renderable_events, settings.timezone, settings.language
+            )
+            responses.extend(
+                build_reminder_responses(
+                    current,
+                    reminders,
+                    settings.timezone,
+                    settings.language,
+                    now=now,
+                )
+            )
+            if not responses:
+                # Only non-display metadata changed (for example an attachment list).
+                # Commit the normalized snapshot without claiming a notification.
+                def commit_hidden(state: dict[str, Any]) -> None:
+                    state.update(current.to_state())
+                    state["last_poll_at"] = now.isoformat()
+                    state["last_error"] = None
+
+                await self._store.update(commit_hidden)
+                return PollResult(
+                    status=PollStatus.UNCHANGED,
+                    events=(),
+                    courses=current.courses,
+                )
+
+            failed = False
+            for target in targets:
+                for response in responses:
+                    try:
+                        sent = await self._sender.send_response(target, response)
+                        if sent is False:
+                            failed = True
+                    except Exception as error:
+                        failed = True
+                        message = str(error)
+                        if settings.token:
+                            message = message.replace(settings.token, "***")
+                        self._logger.warning("Canvas delivery failed: %s", message)
+            if failed:
+                message = translate(settings.language, "error.internal")
+                await self._store.update(lambda state: state.update(last_error=message))
+                return PollResult(
+                    status=PollStatus.FAILED,
+                    events=tuple(renderable_events),
+                    courses=current.courses,
+                    error=message,
+                )
+
+            for course_id, assignment_id, stage in reminders:
+                current.assignments[course_id][assignment_id]["if_reminded"][stage] = True
+
+            def commit(state: dict[str, Any]) -> None:
                 state.update(current.to_state())
                 state["last_poll_at"] = now.isoformat()
                 state["last_error"] = None
 
-            await self._store.update(commit_hidden)
+            await self._store.update(commit)
             return PollResult(
-                status=PollStatus.UNCHANGED,
-                events=(),
-                courses=current.courses,
-            )
-
-        failed = False
-        for target in targets:
-            for response in responses:
-                try:
-                    sent = await self._sender.send_response(target, response)
-                    if sent is False:
-                        failed = True
-                except Exception as error:
-                    failed = True
-                    message = str(error)
-                    if settings.token:
-                        message = message.replace(settings.token, "***")
-                    self._logger.warning("Canvas delivery failed: %s", message)
-        if failed:
-            message = translate(settings.language, "error.internal")
-            await self._store.update(lambda state: state.update(last_error=message))
-            return PollResult(
-                status=PollStatus.FAILED,
+                status=PollStatus.NOTIFIED,
                 events=tuple(renderable_events),
                 courses=current.courses,
-                error=message,
+                reminders=len(reminders),
             )
+        except asyncio.CancelledError:
+            raise
+        except CanvasError as error:
+            message = error.localized(settings.language)
+            await self._record_failure(message)
+            return PollResult(status=PollStatus.FAILED, error=message)
+        except Exception:
+            message = translate(settings.language, "error.canvas.unknown")
+            self._logger.exception("Unexpected Canvas poll failure")
+            await self._record_failure(message)
+            return PollResult(status=PollStatus.FAILED, error=message)
 
-        for course_id, assignment_id, stage in reminders:
-            current.assignments[course_id][assignment_id]["if_reminded"][stage] = True
-
-        def commit(state: dict[str, Any]) -> None:
-            state.update(current.to_state())
-            state["last_poll_at"] = now.isoformat()
-            state["last_error"] = None
-
-        await self._store.update(commit)
-        return PollResult(
-            status=PollStatus.NOTIFIED,
-            events=tuple(renderable_events),
-            courses=current.courses,
-            reminders=len(reminders),
-        )
+    async def _record_failure(self, message: str) -> None:
+        try:
+            await self._store.update(lambda state: state.update(last_error=message))
+        except Exception:
+            self._logger.exception("Could not save Canvas poll error")
+        self._logger.warning("Canvas poll failed: %s", message)

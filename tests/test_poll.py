@@ -466,3 +466,46 @@ async def test_manual_poll_is_busy_while_lock_held(tmp_path):
     async with runner._lock:
         busy = await runner.run(manual=True)
     assert busy.status is PollStatus.BUSY
+
+
+@pytest.mark.anyio
+async def test_nested_corrupt_state_recovers_on_manual_poll(tmp_path):
+    api = FakeAPI()
+    api.courses = [make_course()]
+    api.assignments = [make_assignment(due_at=None, submission=None)]
+    sender = RecordingSender()
+    runner, store, _ = make_runner(tmp_path / "state", api, sender)
+    state_dir = tmp_path / "state"
+    state_dir.mkdir(parents=True, exist_ok=True)
+    store.path.write_text(
+        '{"schema_version": 1, "courses": {"101": {}}, "assignments": {"101": "broken"}}',
+        encoding="utf-8",
+    )
+    result = await runner.run(manual=True)
+    assert result.status is PollStatus.INITIALIZED
+    state = store.load()
+    assert state["initialized"] is True and state["schema_version"] == 1
+    assert "201" in state["assignments"]["101"]
+    assert len(list(state_dir.glob("state.json.corrupt-*.bak"))) == 1
+    assert (await runner.run(manual=True)).status is PollStatus.UNCHANGED
+
+
+@pytest.mark.anyio
+async def test_poll_stage_failure_is_recorded_as_last_error(tmp_path, monkeypatch):
+    api = FakeAPI()
+    api.courses = [make_course()]
+    api.assignments = [make_assignment(due_at=None, submission=None)]
+    sender = RecordingSender()
+    runner, store, _ = make_runner(tmp_path, api, sender)
+    assert (await runner.run()).status is PollStatus.INITIALIZED
+
+    def explode(*_args, **_kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("canvas_lms.poll.runner.collect_reminders", explode)
+    failed = await runner.run(manual=True)
+    assert failed.status is PollStatus.FAILED
+    assert failed.error == "Canvas operation failed. Check the settings or try again later."
+    state = store.load()
+    assert state["last_error"] == failed.error
+    assert state["initialized"] is True and sender.sent == []

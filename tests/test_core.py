@@ -156,14 +156,49 @@ async def test_state_store_round_trip_corruption_and_serialized_updates(tmp_path
     # Each update's load happens under the per-store lock; the increment callback
     # runs synchronously between load and save, so 20 updates must all persist.
     def bump(state):
-        state["courses"]["count"] = int(state["courses"].get("count", 0)) + 1
+        state["files"]["count"] = int(state["files"].get("count", 0)) + 1
 
     await asyncio.gather(*(store.update(bump) for _ in range(20)))
-    assert store.load()["courses"]["count"] == 20
+    assert store.load()["files"]["count"] == 20
     assert not list((tmp_path / "nested").glob("*.tmp"))
 
     (store.path).write_text("{broken", encoding="utf-8")
     assert store.load() == default_state()
+
+
+def test_state_nested_corruption_is_quarantined_and_rebuilt(tmp_path):
+    payloads = [
+        '{"schema_version": 1, "assignments": {"1": "broken"}}',
+        '{"schema_version": 99, "assignments": {}}',
+        '{"schema_version": 1, "courses": {"1": []}}',
+        '{"schema_version": 1, "announcements": {"1": {"2": "broken"}}}',
+        (
+            '{"schema_version": 1, "assignments": '
+            '{"1": {"2": {"if_reminded": "not-a-list"}}}}'
+        ),
+    ]
+    for index, payload in enumerate(payloads):
+        directory = tmp_path / f"corrupt-{index}"
+        store = StateStore(directory / "state.json")
+        store.path.parent.mkdir(parents=True, exist_ok=True)
+        store.path.write_text(payload, encoding="utf-8")
+        assert store.load() == default_state()
+        backups = list(directory.glob("state.json.corrupt-*.bak"))
+        assert len(backups) == 1
+        assert backups[0].read_text(encoding="utf-8") == payload
+        assert not store.path.exists()
+
+
+def test_valid_legacy_state_is_upgraded_without_quarantine(tmp_path):
+    store = StateStore(tmp_path / "legacy" / "state.json")
+    store.path.parent.mkdir(parents=True, exist_ok=True)
+    store.path.write_text(
+        '{"initialized": true, "courses": {}, "assignments": {}, "announcements": {}}',
+        encoding="utf-8",
+    )
+    loaded = store.load()
+    assert loaded["schema_version"] == 1 and loaded["initialized"] is True
+    assert list((tmp_path / "legacy").glob("*.bak")) == []
 
 
 def test_prepare_body_removes_active_content_and_empty_bodies():
