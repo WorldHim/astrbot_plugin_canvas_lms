@@ -18,7 +18,7 @@ from fakes import (
 )
 
 from canvas_lms.core.records import FullRecord
-from canvas_lms.errors import CanvasConfigError
+from canvas_lms.errors import CanvasConfigError, CanvasTimeoutError
 from canvas_lms.poll.diff import Event, diff
 from canvas_lms.poll.fetch import fetch_snapshot
 from canvas_lms.poll.reminder import collect_reminders
@@ -228,6 +228,23 @@ async def test_fetch_snapshot_normalizes_records_and_flags():
     assert snapshot.announcements["101"]["301"]["has_file"] is False
     assert snapshot.announcements["101"]["302"]["has_file"] is True
     assert "description" not in first
+
+
+@pytest.mark.anyio
+async def test_fetch_snapshot_reuses_courses_and_has_total_time_budget():
+    api = FakeAPI()
+    api.courses = [make_course(id=101), make_course(id=102), make_course(id=103)]
+    api.assignments = [make_assignment(due_at=None, submission=None)]
+    api.announcements = [make_announcement()]
+    snapshot = await fetch_snapshot(api, make_settings())
+    assert set(snapshot.courses) == {"101", "102", "103"}
+    assert api.list_courses_calls == 1 and api.get_course_calls == 0
+    assert api.list_assignments_calls == [101, 102, 103]
+    assert api.list_announcements_calls == [101, 102, 103]
+
+    api.delay = 0.05
+    with pytest.raises(CanvasTimeoutError):
+        await fetch_snapshot(api, make_settings(), time_budget=0.005)
 
 
 def test_notify_responses_are_grouped_localized_batched_and_safe_for_removed():

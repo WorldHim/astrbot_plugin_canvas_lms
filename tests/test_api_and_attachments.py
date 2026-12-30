@@ -131,6 +131,17 @@ async def test_api_calls_use_expected_canvas_arguments():
     tree = await api.get_course_files(settings, 9)
     assert tree[0].name == "Root" and tree[0].children[0].name == "a.txt"
 
+    client.calls.clear()
+    course = client.course
+    assert list(await api.list_assignments(settings, 9, course=course)) == [{"id": 1}]
+    assert len(list(await api.list_announcements(settings, 9, course=course))) == 1
+    await api.get_assignment(settings, 9, 12, course=course)
+    assert await api.get_announcement(settings, 9, 2, course=course) is not None
+    await api.get_course_files(settings, 9, course=course)
+    await api.get_assignment_files(settings, 9, 12, course=course)
+    await api.get_announcement_files(settings, 9, 2, course=course)
+    assert client.calls == []
+
 
 @pytest.mark.anyio
 async def test_download_size_and_bytes_guards():

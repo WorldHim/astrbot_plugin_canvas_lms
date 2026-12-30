@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta, timezone
 from types import SimpleNamespace
 from typing import Any
@@ -60,10 +61,19 @@ class FakeAPI:
         self.file_names: dict[int, str] = {}
         self.download_calls: list[int] = []
         self.error: Exception | None = None
+        self.delay: float = 0.0
+        self.list_courses_calls = 0
+        self.get_course_calls = 0
+        self.list_assignments_calls: list[int] = []
+        self.list_announcements_calls: list[int] = []
 
     def _check(self) -> None:
         if self.error is not None:
             raise self.error
+
+    async def _wait(self) -> None:
+        if self.delay:
+            await asyncio.sleep(self.delay)
 
     async def get_current_user(self, settings: Settings) -> Any:
         self._check()
@@ -71,28 +81,41 @@ class FakeAPI:
 
     async def list_courses(self, settings: Settings) -> list[Any]:
         self._check()
+        self.list_courses_calls += 1
+        await self._wait()
         return self.courses
 
     async def get_course(self, settings: Settings, course_id: int) -> Any:
         self._check()
+        self.get_course_calls += 1
         return self.course
 
     async def list_assignments(
-        self, settings: Settings, course_id: int, bucket: Any = None
+        self, settings: Settings, course_id: int, bucket: Any = None, *, course: Any = None
     ) -> list[Any]:
         self._check()
         self.last_bucket = bucket
+        self.list_assignments_calls.append(course_id)
+        await self._wait()
         return self.assignments
 
-    async def get_assignment(self, settings: Settings, course_id: int, assignment_id: int) -> Any:
+    async def get_assignment(
+        self, settings: Settings, course_id: int, assignment_id: int, *, course: Any = None
+    ) -> Any:
         self._check()
         return self.assignment
 
-    async def list_announcements(self, settings: Settings, course_id: int) -> list[Any]:
+    async def list_announcements(
+        self, settings: Settings, course_id: int, *, course: Any = None
+    ) -> list[Any]:
         self._check()
+        self.list_announcements_calls.append(course_id)
+        await self._wait()
         return self.announcements
 
-    async def get_announcement(self, settings: Settings, course_id: int, topic_id: int) -> Any:
+    async def get_announcement(
+        self, settings: Settings, course_id: int, topic_id: int, *, course: Any = None
+    ) -> Any:
         self._check()
         return self.announcement
 

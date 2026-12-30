@@ -193,8 +193,11 @@ class CanvasAPI:
         settings: Settings,
         course_id: int,
         bucket: AssignmentBucket = AssignmentBucket.ALL,
+        *,
+        course: Any | None = None,
     ) -> list[Any]:
-        course = await self._call(settings, lambda canvas: canvas.get_course(course_id))
+        if course is None:
+            course = await self._call(settings, lambda canvas: canvas.get_course(course_id))
         kwargs: dict[str, object] = {"include": ["submission"]}
         if bucket is not AssignmentBucket.ALL:
             kwargs["bucket"] = bucket.value
@@ -203,8 +206,16 @@ class CanvasAPI:
             lambda _canvas: list(course.get_assignments(**kwargs)),
         )
 
-    async def get_assignment(self, settings: Settings, course_id: int, assignment_id: int) -> Any:
-        course = await self._call(settings, lambda canvas: canvas.get_course(course_id))
+    async def get_assignment(
+        self,
+        settings: Settings,
+        course_id: int,
+        assignment_id: int,
+        *,
+        course: Any | None = None,
+    ) -> Any:
+        if course is None:
+            course = await self._call(settings, lambda canvas: canvas.get_course(course_id))
         return await self._call(
             settings,
             lambda _canvas: course.get_assignment(
@@ -214,17 +225,26 @@ class CanvasAPI:
             ),
         )
 
-    async def list_announcements(self, settings: Settings, course_id: int) -> list[Any]:
-        course = await self._call(settings, lambda canvas: canvas.get_course(course_id))
+    async def list_announcements(
+        self, settings: Settings, course_id: int, *, course: Any | None = None
+    ) -> list[Any]:
+        if course is None:
+            course = await self._call(settings, lambda canvas: canvas.get_course(course_id))
         return await self._call(
             settings,
             lambda _canvas: list(course.get_discussion_topics(only_announcements=True)),
         )
 
     async def get_announcement(
-        self, settings: Settings, course_id: int, topic_id: int
+        self,
+        settings: Settings,
+        course_id: int,
+        topic_id: int,
+        *,
+        course: Any | None = None,
     ) -> Any | None:
-        course = await self._call(settings, lambda canvas: canvas.get_course(course_id))
+        if course is None:
+            course = await self._call(settings, lambda canvas: canvas.get_course(course_id))
         topic = await self._call(
             settings,
             lambda _canvas: course.get_discussion_topic(topic_id),
@@ -236,16 +256,25 @@ class CanvasAPI:
     async def list_todo(self, settings: Settings) -> list[Any]:
         return await self._call(settings, lambda canvas: list(canvas.get_todo_items()))
 
-    async def get_course_files(self, settings: Settings, course_id: int) -> list[TreeNode]:
-        course = await self._call(settings, lambda canvas: canvas.get_course(course_id))
+    async def get_course_files(
+        self, settings: Settings, course_id: int, *, course: Any | None = None
+    ) -> list[TreeNode]:
+        if course is None:
+            course = await self._call(settings, lambda canvas: canvas.get_course(course_id))
         folders = await self._call(settings, lambda _canvas: list(course.get_folders()))
         files = await self._call(settings, lambda _canvas: list(course.get_files()))
         return build_file_tree(folders, files)
 
     async def get_assignment_files(
-        self, settings: Settings, course_id: int, assignment_id: int
+        self,
+        settings: Settings,
+        course_id: int,
+        assignment_id: int,
+        *,
+        course: Any | None = None,
     ) -> list[FileInfo]:
-        course = await self._call(settings, lambda canvas: canvas.get_course(course_id))
+        if course is None:
+            course = await self._call(settings, lambda canvas: canvas.get_course(course_id))
         assignment = await self._call(
             settings,
             lambda _canvas: course.get_assignment(assignment_id),
@@ -253,9 +282,15 @@ class CanvasAPI:
         return extract_assignment_files(assignment)
 
     async def get_announcement_files(
-        self, settings: Settings, course_id: int, topic_id: int
+        self,
+        settings: Settings,
+        course_id: int,
+        topic_id: int,
+        *,
+        course: Any | None = None,
     ) -> list[FileInfo]:
-        course = await self._call(settings, lambda canvas: canvas.get_course(course_id))
+        if course is None:
+            course = await self._call(settings, lambda canvas: canvas.get_course(course_id))
         topic = await self._call(
             settings,
             lambda _canvas: course.get_discussion_topic(topic_id),
